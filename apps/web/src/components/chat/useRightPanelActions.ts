@@ -214,7 +214,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     useRightPanelStore.getState().keepFile(activeThreadRef, relativePath);
   };
   const keepFileSurfaceStable = useStableCallback(keepFileSurface);
-  const closePreviewPanel = () => {
+  const hidePanel = (keepMaximized: boolean) => {
     if (activeThreadRef) {
       const source = panelSurfaceMiniPlayerSource(activeRightPanelSurface);
       if (source) {
@@ -225,10 +225,11 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
             source.kind === "device" ? readLoadedDeviceState(activeThreadRef.environmentId) : null,
         });
       }
-      useRightPanelStore.getState().setMaximized(activeThreadRef, false);
+      if (!keepMaximized) useRightPanelStore.getState().setMaximized(activeThreadRef, false);
       useRightPanelStore.getState().close(activeThreadRef);
     }
   };
+  const closePreviewPanel = () => hidePanel(false);
   const closePreviewPanelStable = useStableCallback(closePreviewPanel);
   const togglePreviewPanel = () => {
     if (!activeThreadRef || !browserAvailable) return;
@@ -284,8 +285,9 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
   const activateRightPanelSurfaceStable = useStableCallback(activateRightPanelSurface);
   const toggleRightPanel = () => {
     if (!activeThreadRef) return;
+    // Showing the panel again restores the size it was hidden at, full view included.
     if (rightPanelOpen) {
-      closePreviewPanel();
+      hidePanel(true);
       return;
     }
     useRightPanelStore.getState().toggleVisibility(activeThreadRef, view !== window);
