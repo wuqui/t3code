@@ -40,6 +40,7 @@ import {
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import { resolveWorkGroupScrollAnchor } from "@t3tools/client-runtime/work-log/scroll-anchor";
 import type { WorkflowOpening } from "@t3tools/client-runtime/state/subagentRuntime";
+import type { ComposerThreadTarget } from "~/composerDraftStore";
 import { observeResize } from "~/lib/observeResize";
 import { preserveReadingPosition } from "~/lib/preserveReadingPosition";
 import { useStableCallback } from "~/hooks/useStableCallback";
@@ -92,6 +93,8 @@ import {
   rememberTimelinePosition,
 } from "./timelineScrollAnchoring";
 import { AssistantSelectionToolbar } from "./AssistantSelectionToolbar";
+import { DraftCitationMarks } from "./DraftCitationMarks";
+import { HtmlRenderCommentTargetContext } from "../files/QuoteCommentMarks";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import type { ShortcutMatchContext } from "~/keybindings";
 import { type AssistantCitationRequest } from "./AssistantCitationSource";
@@ -267,6 +270,11 @@ interface MessagesTimelineProps {
   getShortcutContext?: (target?: EventTarget | null) => ShortcutMatchContext;
   onAskAssistantTextInSideChat?: (citation: AssistantCitation) => boolean;
   onReplyToResponse?: TimelineRowSharedState["onReplyToResponse"];
+  /** Marks the passages the composer's draft quotes; a mark opens the quote's comment. */
+  draftCitations?: {
+    draftTarget: ComposerThreadTarget;
+    onOpen: (citation: AssistantCitation, sourceAnchor: AssistantCitationSourceAnchor) => boolean;
+  };
   isWorking: boolean;
   /** The thread is catching up from a cached copy, whose working state may be stale. */
   syncing?: boolean;
@@ -385,11 +393,13 @@ export function MessagesTimeline(props: MessagesTimelineProps) {
   const findOpen = find?.findOpen ?? props.findOpen;
   return (
     <McpServerIconsProvider environmentId={props.activeThreadEnvironmentId}>
-      <ConversationTimeline
-        {...props}
-        {...find}
-        liveFollowEnabled={!findOpen && props.liveFollowEnabled}
-      />
+      <HtmlRenderCommentTargetContext value={props.draftCitations?.draftTarget ?? null}>
+        <ConversationTimeline
+          {...props}
+          {...find}
+          liveFollowEnabled={!findOpen && props.liveFollowEnabled}
+        />
+      </HtmlRenderCommentTargetContext>
     </McpServerIconsProvider>
   );
 }
@@ -405,6 +415,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   onCiteAssistantText,
   getShortcutContext,
   onAskAssistantTextInSideChat,
+  draftCitations,
   onReplyToResponse,
   isWorking,
   syncing = false,
@@ -1740,6 +1751,13 @@ const ConversationTimeline = memo(function ConversationTimeline({
                   ? { onAskInSideChat: onAskAssistantTextInSideChat }
                   : {})}
                 {...(readFromHere ? { readFromHere } : {})}
+              />
+            ) : null}
+            {draftCitations ? (
+              <DraftCitationMarks
+                viewport={timelineViewportElement}
+                draftTarget={draftCitations.draftTarget}
+                onOpen={draftCitations.onOpen}
               />
             ) : null}
             <LegendList<MessagesTimelineRow>

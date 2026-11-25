@@ -354,6 +354,29 @@ describe("composerContextRecords", () => {
   });
 });
 
+describe("reviewCommentContextLabel", () => {
+  const selection = (sectionId: string) => ({
+    id: "selection",
+    sectionId,
+    sectionTitle: "Review",
+    filePath: "apps/web/src/page.tsx",
+    startIndex: 0,
+    endIndex: 0,
+    rangeLabel: "+12 to +18",
+    text: "",
+    diff: "",
+  });
+
+  it("names a web page quote by its site and title", () => {
+    expect(
+      reviewCommentContextLabel({
+        ...selection("web:https://www.example.com/news/a-long-slug?x=1"),
+        filePath: "https://www.example.com/news/a-long-slug?x=1",
+        rangeLabel: "A Headline",
+      }),
+    ).toBe("example.com · A Headline");
+  });
+});
 describe("producer ids that do not fit the grammar", () => {
   it("folds review comment ids and keeps the raw id in the draft shape", () => {
     const record = reviewCommentContextRecord({

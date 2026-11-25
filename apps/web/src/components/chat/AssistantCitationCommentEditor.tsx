@@ -1,5 +1,6 @@
 import { ASSISTANT_CITATION_MAX_COMMENT_LENGTH, type AssistantCitation } from "@t3tools/contracts";
 import { T, useGT, Var } from "gt-react";
+import { Trash2Icon } from "lucide-react";
 import {
   use,
   useEffect,
@@ -50,6 +51,7 @@ export function AssistantCitationCommentEditor({
   onSubmit,
   onSubmitAndSend,
   onCancel,
+  onDelete,
   onDraftChange,
   onVoiceSetupOpenChange,
   editorRef,
@@ -60,6 +62,8 @@ export function AssistantCitationCommentEditor({
   onSubmit: (comment: string) => boolean;
   onSubmitAndSend?: (comment: string) => boolean;
   onCancel: () => void;
+  /** Removes the citation from the composer. */
+  onDelete?: (() => void) | undefined;
   onDraftChange?: (comment: string) => void;
   onVoiceSetupOpenChange?: (open: boolean) => void;
   editorRef?: Ref<AssistantCitationCommentEditorHandle>;
@@ -233,6 +237,19 @@ export function AssistantCitationCommentEditor({
             live={speech.state.phase === "recording"}
             size="compact"
           />
+        ) : null}
+        {onDelete ? (
+          <Button
+            variant="ghost-destructive"
+            size="xs"
+            className="me-auto"
+            tabIndex={-1}
+            onPointerDown={(event) => event.preventDefault()}
+            onClick={onDelete}
+          >
+            <Trash2Icon aria-hidden="true" />
+            {gt("Delete")}
+          </Button>
         ) : null}
         <TextFieldSpeechControls speech={speech} />
         {/* Wrap as a pair so the recording pill never pushes Save alone onto a new row under Cancel. */}

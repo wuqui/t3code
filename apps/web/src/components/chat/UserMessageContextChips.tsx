@@ -33,6 +33,8 @@ import {
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "../ui/popover";
 import { cn } from "~/lib/utils";
 import { isFileQuoteReviewComment } from "@t3tools/shared/reviewCommentFormat";
+import { TextQuoteCommentCard } from "./TextQuoteCommentCard";
+import { parseQuoteReviewComment } from "~/reviewCommentContext";
 import { MessageCircleIcon, MousePointerClickIcon, PaintbrushIcon } from "lucide-react";
 import type { ComposerContextId, KnownComposerContextRecord } from "@t3tools/contracts";
 import { buildExpandedImagePreview } from "./ExpandedImagePreview";
@@ -535,6 +537,16 @@ const userMessageContextPresentationRegistry = createContextPresentationRegistry
       render: (record, context) => {
         if (record.kind !== "review-comment") {
           return <UnavailableUserMessageContextChip {...context} />;
+        }
+        if (parseQuoteReviewComment(record)) {
+          return (
+            <TextQuoteCommentCard
+              record={record}
+              copyMarkdown={context.copyMarkdown}
+              leading={context.reference.leading ?? false}
+              trailing={context.reference.trailing ?? false}
+            />
+          );
         }
         const isPullRequest = isPullRequestSummaryContext(record);
         const isFileQuote = !isPullRequest && isFileQuoteReviewComment(record);
