@@ -7,6 +7,7 @@ import {
   readHtmlRenderImageRequest,
   readHtmlRenderLinkRequest,
   htmlRenderTheme,
+  readFilePreviewSelection,
 } from "./htmlRender.ts";
 import { T3_CODE_DARK_THEME_COLORS } from "./themePalettes.ts";
 import { htmlRenderFromToolItem } from "./toolOutput.ts";
@@ -278,5 +279,25 @@ describe("htmlRenderTheme", () => {
     for (const name of ["--chart-1", "--accent"]) {
       expect(contrastRatio(variables[name]!, variables["--background"]!)).toBeGreaterThanOrEqual(3);
     }
+  });
+});
+
+describe("readFilePreviewSelection", () => {
+  const report = (params: unknown) => ({
+    jsonrpc: "2.0",
+    method: "t3/notifications/file-preview-selection",
+    params,
+  });
+
+  it("reads a selection, a cleared selection, and ignores other messages", () => {
+    const rect = { left: 1, top: 2, right: 3, bottom: 4 };
+    expect(
+      readFilePreviewSelection(report({ text: "bar", prefix: "foo ", suffix: "", rect })),
+    ).toEqual({ text: "bar", prefix: "foo ", suffix: "", rect });
+    expect(readFilePreviewSelection(report({ text: "  " }))).toBeNull();
+    expect(readFilePreviewSelection(report({ text: "bar", rect: { left: "1" } }))).toBeUndefined();
+    expect(
+      readFilePreviewSelection({ jsonrpc: "2.0", method: "other", params: {} }),
+    ).toBeUndefined();
   });
 });
