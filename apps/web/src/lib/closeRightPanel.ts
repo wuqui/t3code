@@ -17,6 +17,7 @@ import { readLoadedDeviceState } from "../state/device";
 export function closeRightPanel(
   threadRef: ScopedThreadRef,
   activeSurface: RightPanelSurface | null,
+  options?: { readonly keepMaximized?: boolean },
 ): void {
   const source = panelSurfaceMiniPlayerSource(activeSurface);
   if (source) {
@@ -28,6 +29,6 @@ export function closeRightPanel(
   }
   closeThreadDevTools(threadRef);
   const panels = useRightPanelStore.getState();
-  panels.setMaximized(threadRef, false);
+  if (!options?.keepMaximized) panels.setMaximized(threadRef, false);
   panels.close(threadRef);
 }

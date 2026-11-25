@@ -205,7 +205,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     useRightPanelStore.getState().keepFile(activeThreadRef, relativePath);
   };
   const keepFileSurfaceStable = useStableCallback(keepFileSurface);
-  const closePreviewPanel = () => {
+  const hidePanel = (keepMaximized: boolean) => {
     if (!activeThreadRef) return;
     // A desktop page stays mounted and focused after the panel closes, so no focus loss is seen.
     const focusedTabId = view.document.activeElement?.getAttribute("data-preview-server-tab");
@@ -215,8 +215,9 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
       activeRightPanelSurface.resourceId === focusedTabId
     )
       requestWorkspaceContentFocus(view.document);
-    closeRightPanel(activeThreadRef, activeRightPanelSurface);
+    closeRightPanel(activeThreadRef, activeRightPanelSurface, { keepMaximized });
   };
+  const closePreviewPanel = () => hidePanel(false);
   const closePreviewPanelStable = useStableCallback(closePreviewPanel);
   const togglePreviewPanel = () => {
     if (!activeThreadRef || !browserAvailable) return;
@@ -272,8 +273,9 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
   const activateRightPanelSurfaceStable = useStableCallback(activateRightPanelSurface);
   const toggleRightPanel = () => {
     if (!activeThreadRef) return;
+    // Showing the panel again restores the size it was hidden at, full view included.
     if (rightPanelOpen) {
-      closePreviewPanel();
+      hidePanel(true);
       return;
     }
     useRightPanelStore.getState().toggleVisibility(activeThreadRef, view !== window);
