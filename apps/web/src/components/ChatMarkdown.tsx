@@ -1180,6 +1180,15 @@ function useChatMarkdownState(
                 )
             : undefined
         }
+        onOpenWithDefaultApp={
+          canUseShellActions && !canOpenApp && environmentId !== null
+            ? async () =>
+                openInEditor({
+                  environmentId,
+                  input: { cwd: (await resolveHostPath()).absolutePath, editor: "file-manager" },
+                })
+            : undefined
+        }
         onOpenInBrowser={
           canPreviewFiles && isBrowserPreviewFile(fileLinkMeta.filePath)
             ? () => openMarkdownFileInPreview(fileLinkMeta.filePath)
