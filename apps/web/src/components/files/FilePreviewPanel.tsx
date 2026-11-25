@@ -100,6 +100,7 @@ import { type DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import {
   buildFileReviewComment,
   fileLineRange,
+  buildQuoteReviewComment,
   type ReviewCommentContext,
 } from "~/reviewCommentContext";
 import { assetEnvironment } from "~/state/assets";
@@ -117,6 +118,7 @@ import type { AttachPreviewFile } from "../media/mediaContent";
 import { AttachmentFilePreview } from "./AttachmentFilePreview";
 import { AudioPreview, browserCanPlayAudio } from "./AudioPreview";
 import { BrowserDocumentFrame, isPdfPreviewFile } from "./BrowserDocumentFrame";
+import type { PdfTextQuote } from "./pdfTextSelection";
 import { DelimitedTablePreview } from "./DelimitedTablePreview";
 import { PreviewImage } from "./PreviewImage";
 import FileBrowserPanel from "./FileBrowserPanel";
@@ -126,9 +128,18 @@ import { breadcrumbPathOf, retainedBreadcrumbTrail, trailChildOf } from "./fileP
 import { ChunkedMarkdown } from "./ChunkedMarkdown";
 import { markdownPieces } from "./markdownPieces";
 import { createPositionMemory, PreviewPositionKey, previewPositionKey } from "./previewPosition";
+import { createSpanCommentAction } from "./spanCommentAction";
+import { SelectionCommentAction } from "./SelectionCommentAction";
+import { DomQuoteCommentMarks, QuoteCommentTargetContext } from "./QuoteCommentMarks";
+import {
+  captureRenderedTextSelection,
+  renderedQuoteReviewComment,
+  type RenderedTextQuote,
+} from "./renderedTextSelection";
 import {
   type FileCommentAnnotationEntry,
   type FileCommentAnnotationGroup,
+  type FileCommentQuote,
   type FileCommentLineAnnotation,
   formatFileCommentRange,
   nextFileCommentId,
@@ -358,6 +369,8 @@ export function WorkspaceBrowserPreview(props: {
   readonly workspaceMutationId: string | null;
   readonly refreshRevision?: number;
   readonly hideSave?: boolean;
+  readonly onPdfComment?: ((quote: PdfTextQuote, comment: string) => boolean) | undefined;
+  readonly onTextComment?: ((quote: RenderedTextQuote, comment: string) => boolean) | undefined;
 }) {
   const messages = useMessages();
   const isLocalFile = useAtomValue(clientHostEnvironmentAtom(props.environmentId));
@@ -450,6 +463,8 @@ export function WorkspaceBrowserPreview(props: {
       pdf={pdf}
       isLocalFile={isLocalFile}
       threadRef={props.threadRef}
+      onPdfComment={props.onPdfComment}
+      onTextComment={props.onTextComment}
       pdfActions={
         props.hideSave ? null : (
           <WorkspaceFileSaveAction
@@ -1153,6 +1168,21 @@ function EditableFileSurface({
       editorRef.current = null;
       onEditorChange(null);
     },
+    enabledSelectionAction: true,
+    renderSelectionAction: (context) =>
+      createSpanCommentAction(
+        messages(msg("Comment", { $context: "verb, button that comments on the selected text" })),
+        () => {
+          const { start, end } = context.selection;
+          const text = context.getSelectionText();
+          context.close();
+          if (!text.trim()) return;
+          beginSpanComment(
+            { start: start.line + 1, end: end.line + 1 },
+            { text, startColumn: start.character + 1, endColumn: end.character + 1 },
+          );
+        },
+      ),
   };
 
   const editorBaseline = uniformLineEndings(externalFile.contents);
@@ -1190,6 +1220,7 @@ function EditableFileSurface({
             endLine: entry.endLine,
             text: entry.text,
             contents: nextContents,
+            quote: entry.quote,
           }),
         );
       }
@@ -1225,6 +1256,7 @@ function EditableFileSurface({
           endLine: entry.endLine,
           text,
           contents: currentContents(),
+          quote: entry.quote,
         }),
       );
     }
@@ -1261,6 +1293,7 @@ function EditableFileSurface({
           endLine: entry.endLine,
           text: "",
           contents: currentContents(),
+          quote: entry.quote,
         }),
       );
     }
@@ -1277,7 +1310,7 @@ function EditableFileSurface({
     }
   };
 
-  const beginComment = (range: SelectedLineRange) => {
+  const beginComment = (range: SelectedLineRange, quote?: FileCommentQuote) => {
     editorRef.current?.setSelections([]);
     editorRef.current?.blur();
     clearFileEditorNativeSelection(surfaceRef.current);
@@ -1288,6 +1321,7 @@ function EditableFileSurface({
       startLine,
       endLine,
       text: "",
+      ...(quote ? { quote } : {}),
     };
     setLineAnnotations((current) => {
       const withoutDraft = current.flatMap((annotation) => {
@@ -1316,6 +1350,10 @@ function EditableFileSurface({
       );
     });
   };
+  // The editor keeps the selection action it rendered first, so it calls the latest handler.
+  const beginSpanComment = useEffectEvent((range: SelectedLineRange, quote: FileCommentQuote) =>
+    beginComment(range, quote),
+  );
   const hasOpenCommentForm = lineAnnotations.some((annotation) =>
     annotation.metadata.entries.some((entry) => entry.kind === "draft"),
   );
@@ -1508,10 +1546,10 @@ function RenderedMarkdownSurface({
   workspaceMutationId,
   readOnly,
   onPendingChange,
+  composerDraftTarget,
 }: Omit<
   EditableFileSurfaceProps,
   | "resolvedTheme"
-  | "composerDraftTarget"
   | "revealLine"
   | "revealRequestId"
   | "wordWrap"
@@ -1535,17 +1573,44 @@ function RenderedMarkdownSurface({
         setProjectFileQueryData(environmentId, cwd, relativePath, nextContents, currentContents);
         changeFileSaveSession(saveTarget, nextContents);
       };
+  const addReviewComment = useComposerDraftStore((store) => store.addReviewComment);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const commentOnQuote = (quote: RenderedTextQuote, comment: string) => {
+    addReviewComment(
+      composerDraftTarget,
+      renderedQuoteReviewComment({
+        id: nextFileCommentId(),
+        filePath: relativePath,
+        source: contents,
+        quote,
+        comment,
+      }),
+    );
+    return true;
+  };
 
   return (
-    <ChunkedMarkdown
-      text={contents}
-      pieces={markdownPieces(contents, math)}
-      cwd={cwd}
-      relativePath={relativePath}
-      threadRef={threadRef}
-      workspaceMutationId={workspaceMutationId}
-      onTaskListChange={onTaskListChange}
-    />
+    <div ref={viewportRef} className="flex min-h-0 flex-1 flex-col">
+      <ChunkedMarkdown
+        text={contents}
+        pieces={markdownPieces(contents, math)}
+        cwd={cwd}
+        relativePath={relativePath}
+        threadRef={threadRef}
+        workspaceMutationId={workspaceMutationId}
+        onTaskListChange={onTaskListChange}
+      />
+      <SelectionCommentAction
+        viewportRef={viewportRef}
+        capture={captureRenderedTextSelection}
+        onComment={commentOnQuote}
+      />
+      <DomQuoteCommentMarks
+        rootRef={viewportRef}
+        draftTarget={composerDraftTarget}
+        belongs={(comment) => comment.filePath === relativePath}
+      />
+    </div>
   );
 }
 
@@ -2319,18 +2384,56 @@ function FilePreviewPanelContent({
               refreshRevision={fileRefreshRevision}
             />
           ) : relativePath && renderBrowserFile && absolutePath ? (
-            <WorkspaceBrowserPreview
-              key={absolutePath}
-              environmentId={environmentId}
-              threadRef={threadRef}
-              draft={draft}
-              absolutePath={absolutePath}
-              workspaceRoot={cwd}
-              title={relativePath}
-              workspaceMutationId={workspaceMutationId}
-              refreshRevision={fileRefreshRevision}
-              hideSave={savesSelection}
-            />
+            <QuoteCommentTargetContext
+              value={{ draftTarget: composerDraftTarget, filePath: relativePath }}
+            >
+              <WorkspaceBrowserPreview
+                key={absolutePath}
+                environmentId={environmentId}
+                threadRef={threadRef}
+                draft={draft}
+                absolutePath={absolutePath}
+                workspaceRoot={cwd}
+                title={relativePath}
+                workspaceMutationId={workspaceMutationId}
+                refreshRevision={fileRefreshRevision}
+                hideSave={savesSelection}
+                onPdfComment={
+                  isPdf
+                    ? (quote, comment) => {
+                        addReviewComment(
+                          composerDraftTarget,
+                          buildQuoteReviewComment({
+                            id: nextFileCommentId(),
+                            filePath: relativePath,
+                            page: quote.page,
+                            text: comment,
+                            quote,
+                          }),
+                        );
+                        return true;
+                      }
+                    : undefined
+                }
+                onTextComment={
+                  isHtml
+                    ? (quote, comment) => {
+                        addReviewComment(
+                          composerDraftTarget,
+                          renderedQuoteReviewComment({
+                            id: nextFileCommentId(),
+                            filePath: relativePath,
+                            source: file.data?.contents,
+                            quote,
+                            comment,
+                          }),
+                        );
+                        return true;
+                      }
+                    : undefined
+                }
+              />
+            </QuoteCommentTargetContext>
           ) : relativePath && absolutePath && showsLargeText ? (
             <WorkspaceLargeTextPreview
               key={`${threadRef.threadId}:${absolutePath}:${renderTable}:${renderMarkdown}:${fileRefreshRevision}`}
@@ -2426,6 +2529,7 @@ function FilePreviewPanelContent({
                   file.data.truncated || file.data.readOnly === true || isHostFile || !canWriteFiles
                 }
                 onPendingChange={handlePendingChange}
+                composerDraftTarget={composerDraftTarget}
               />
             ) : tableDelimiter && renderTable ? (
               <DelimitedTablePreview

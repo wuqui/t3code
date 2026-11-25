@@ -918,6 +918,10 @@ export default function ChatView(props: ChatViewProps) {
     return inserted;
   };
   const citeAssistantTextStable = useStableCallback(citeAssistantText);
+  const openCitationCommentStable = useStableCallback(
+    (citation: AssistantCitation, sourceAnchor: AssistantCitationSourceAnchor) =>
+      composerRef.current?.openCitationComment(citation, sourceAnchor) ?? false,
+  );
   const replyToResponseStable = useStableCallback((response: ResponseContextRecord) => {
     const accepted = composerRef.current?.replyToResponse(response) ?? false;
     if (!accepted) {
@@ -4335,6 +4339,10 @@ export default function ChatView(props: ChatViewProps) {
                   {...(sideChat.available && sideChatDisabledReason === null
                     ? { onAskAssistantTextInSideChat: askInSideChatStable }
                     : {})}
+                  draftCitations={{
+                    draftTarget: composerDraftTarget,
+                    onOpen: openCitationCommentStable,
+                  }}
                   onReplyToResponse={replyToResponseStable}
                   {...(activeProject && !runsOutsideHostCheckout
                     ? { onRunShellCommand: parentPanel?.runShellCommand ?? runShellCommandStable }

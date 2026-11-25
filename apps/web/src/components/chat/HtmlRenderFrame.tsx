@@ -11,13 +11,14 @@ import {
 } from "@t3tools/shared/htmlRender";
 import { T, useGT, Var } from "gt-react";
 import { Maximize2Icon } from "lucide-react";
-import { type ComponentProps, useEffect, useState } from "react";
+import { type ComponentProps, use, useEffect, useState } from "react";
 
 import { useAssetUrlRefresh } from "~/assets/assetUrls";
 import { useLongLivedAssetUrl } from "~/assets/longLivedAssetUrls";
 import { useOpenAssetUrlState } from "~/assets/openAssetUrl";
 
 import { HtmlRenderDocument } from "../files/BrowserDocumentFrame";
+import { HtmlRenderCommentTargetContext } from "../files/QuoteCommentMarks";
 import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
 import { readRenderHeights, rememberRenderHeight, renderHeightKey } from "./htmlRenderHeights";
@@ -63,6 +64,8 @@ export function HtmlRenderFrame(props: {
 }) {
   const gt = useGT();
   const { attachmentId, title } = props.htmlRender;
+  // A composer that takes comments gets the comment form; two menus on one selection would overlap.
+  const commentable = use(HtmlRenderCommentTargetContext) !== null;
   const [width, setWidth] = useState(HTML_RENDER_COLUMN_WIDTH);
   const observeBox = (box: HTMLDivElement) => {
     setWidth(box.clientWidth);
@@ -112,8 +115,8 @@ export function HtmlRenderFrame(props: {
             src={previewSrc(src, false)}
             title={title}
             threadRef={props.threadRef}
-            onAskInSideChat={props.onAskInSideChat}
-            onCite={props.onCite}
+            onAskInSideChat={commentable ? undefined : props.onAskInSideChat}
+            onCite={commentable ? undefined : props.onCite}
             className="block size-full"
             containScroll
             awaitingHeight={knownHeight === undefined}
@@ -126,6 +129,7 @@ export function HtmlRenderFrame(props: {
               setContentHeight(displayHeight);
             }}
             onFullscreenChange={onFullscreenChange}
+            commentSource={props.htmlRender}
           />
           <div className="absolute end-2 top-2 flex gap-1 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/html-render:opacity-100 pointer-coarse:opacity-100">
             <SharedTooltipTrigger

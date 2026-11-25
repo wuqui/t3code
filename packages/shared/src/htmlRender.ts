@@ -19,6 +19,8 @@ import {
   FILE_PREVIEW_SCROLL_METHOD,
   FILE_PREVIEW_RESTORE_SCROLL_METHOD,
   FILE_PREVIEW_SCROLL_RESTORED_METHOD,
+  FILE_PREVIEW_SELECTION_CONTEXT,
+  FILE_PREVIEW_SELECTION_METHOD,
 } from "./htmlRender/protocol.ts";
 import {
   base as baseCss,
@@ -27,8 +29,10 @@ import {
   nativeOpenImage,
   selection,
   filePreviewScroll,
+  filePreviewSelection,
 } from "./htmlRender/assets.generated.ts";
 import { graphemeCutIndex } from "./String.ts";
+import { quoteMarksFrameScript } from "./quoteMarks.ts";
 
 export const HTML_RENDER_TOOL_NAME = "html_render";
 export const HTML_RENDER_MIN_HEIGHT = 80;
@@ -601,9 +605,10 @@ export interface FilePreviewScroll {
 /**
  * Appended after a served workspace page so it lands at the end of the body without changing
  * the doctype. A preview frame is an opaque origin, so only the page can report and restore its
- * scroll position across the reload that follows each workspace change.
+ * scroll position across the reload that follows each workspace change, and report the text the
+ * reader selects so they can comment on it.
  */
-export const FILE_PREVIEW_SCROLL_SCRIPT = `<script>${filePreviewScroll}</script>`;
+export const FILE_PREVIEW_SCROLL_SCRIPT = `<script>${filePreviewScroll}</script><script>${filePreviewSelection}</script><script>${quoteMarksFrameScript()}</script>`;
 
 export function readFilePreviewScroll(data: unknown): FilePreviewScroll | undefined {
   if (typeof data !== "object" || data === null) return undefined;
@@ -614,6 +619,45 @@ export function readFilePreviewScroll(data: unknown): FilePreviewScroll | undefi
   return typeof x === "number" && Number.isFinite(x) && typeof y === "number" && Number.isFinite(y)
     ? { x, y }
     : undefined;
+}
+
+export interface FilePreviewSelection {
+  readonly text: string;
+  readonly prefix: string;
+  readonly suffix: string;
+  /** Viewport rectangle inside the frame. */
+  readonly rect: {
+    readonly left: number;
+    readonly top: number;
+    readonly right: number;
+    readonly bottom: number;
+  };
+}
+
+/** A frame's selection report: a selection, `null` when it cleared, `undefined` for other data. */
+export function readFilePreviewSelection(data: unknown): FilePreviewSelection | null | undefined {
+  if (typeof data !== "object" || data === null) return undefined;
+  const { jsonrpc, method, params } = data as Record<string, unknown>;
+  if (jsonrpc !== "2.0" || method !== FILE_PREVIEW_SELECTION_METHOD) return undefined;
+  if (typeof params !== "object" || params === null) return undefined;
+  const { text, prefix, suffix, rect } = params as Record<string, unknown>;
+  if (typeof text !== "string") return undefined;
+  if (!text.trim()) return null;
+  if (typeof rect !== "object" || rect === null) return undefined;
+  const { left, top, right, bottom } = rect as Record<string, unknown>;
+  const edges = [left, top, right, bottom];
+  if (!edges.every((edge) => typeof edge === "number" && Number.isFinite(edge))) return undefined;
+  return {
+    text,
+    prefix: typeof prefix === "string" ? prefix.slice(-FILE_PREVIEW_SELECTION_CONTEXT) : "",
+    suffix: typeof suffix === "string" ? suffix.slice(0, FILE_PREVIEW_SELECTION_CONTEXT) : "",
+    rect: {
+      left: left as number,
+      top: top as number,
+      right: right as number,
+      bottom: bottom as number,
+    },
+  };
 }
 
 export function isFilePreviewScrollRestored(data: unknown): boolean {
