@@ -3240,7 +3240,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "på datorn som öppnade den här sidan"]
+      "c": [
+        " ",
+        "på datorn som öppnade den här sidan"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3252,7 +3255,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· den som kör den får den här åtkomsten"]
+      "c": [
+        " ",
+        "· den som kör den får den här åtkomsten"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "Godkänn bara en inloggning som du själv precis har startat.",
@@ -13287,5 +13293,19 @@
   "38785e57e9d383b9": "Lägg till projekt och flytta",
   "47d674b1232b75b5": "{count, plural, =1 {Sökte efter pull requests} other {Sökte efter pull requests {count} gånger}}",
   "bd9130b2a7ca2500": "{count, plural, =1 {Försökte söka efter pull requests} other {Försökte söka efter pull requests {count} gånger}}",
-  "f0dd2a6ab5be5bf0": "{status, select, inProgress {Söker efter pull requests} completed {Sökte efter pull requests} failed {Det gick inte att söka efter pull requests} declined {Sökning efter pull requests nekades} stopped {Sökning efter pull requests stoppades} other {Söker efter pull requests}}"
+  "f0dd2a6ab5be5bf0": "{status, select, inProgress {Söker efter pull requests} completed {Sökte efter pull requests} failed {Det gick inte att söka efter pull requests} declined {Sökning efter pull requests nekades} stopped {Sökning efter pull requests stoppades} other {Söker efter pull requests}}",
+  "ca97b6934f016952": "Processorn är överbelastad (belastning {load} på {cpuCount} kärnor).",
+  "fb2f8b89850fb51f": "PDF comment",
+  "af88baba537b92de": "Web page comment",
+  "def9b78c58f75eb8": "HTML render comment",
+  "da49b8271b9dffa0": "Delete",
+  "5a76422e347c98d4": "Open in default app",
+  "3cedd411dffdbffd": "Open {file}",
+  "b1824bb45de5e74c": "Comment",
+  "f5d58d88d91a96ae": "Comment for the agent (optional)",
+  "b78eb77cd90c47b2": "Edit comment: {comment}",
+  "8f34b3ea428680f1": "Comment on the selected text",
+  "0c5c803675d9c76a": "Add to composer",
+  "f079556d67367fe7": "Visa trådar i mappar på två rader: titeln, sedan gren, pull request och agent.",
+  "b480281b3791b685": "Välj vad kortet med tråddetaljer visar. Du kan också högerklicka på kortet."
 }
