@@ -8,6 +8,8 @@ import {
   buildNestedSearchItems,
   resolveCommandPaletteProject,
   buildThreadActionItems,
+  buildProjectActionItems,
+  type CommandPaletteProject,
   buildLinkedThreadActionItems,
   filterPinnedBrowseEntries,
   filterCommandPaletteGroups,
@@ -1007,5 +1009,26 @@ describe("newThreadNoProjectIndex", () => {
   it("keeps a pinned or current scratch project in its own place", () => {
     expect(newThreadNoProjectIndex([entry(false, true, true), entry()])).toBe(0);
     expect(newThreadNoProjectIndex([entry(true), entry(true, false, true), entry()])).toBe(1);
+  });
+});
+
+describe("buildProjectActionItems", () => {
+  const project = {
+    id: PROJECT_ID,
+    environmentId: EnvironmentId.make("local"),
+    title: "Repo",
+    displayName: "Repo",
+    workspaceRoot: "/repo",
+  } as unknown as CommandPaletteProject;
+
+  it("closes the palette by default and keeps it open when asked", () => {
+    const input = {
+      projects: [project],
+      valuePrefix: "p",
+      icon: () => null,
+      runProject: async () => {},
+    };
+    expect(buildProjectActionItems(input)[0]?.keepOpen).toBeUndefined();
+    expect(buildProjectActionItems({ ...input, keepOpen: true })[0]?.keepOpen).toBe(true);
   });
 });
