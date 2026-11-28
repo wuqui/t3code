@@ -8,6 +8,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "re
 import { createPortal } from "react-dom";
 import { Button } from "~/components/ui/button";
 import { Textarea } from "~/components/ui/textarea";
+import { useThreadMentionCompletion } from "~/components/chat/ThreadMentionCompletion";
 import {
   isSelectionRectVisible,
   observeSelectionActions,
@@ -36,6 +37,12 @@ export function SelectionCommentPopover<Q extends { readonly text: string }>(pro
   const [editing, setEditing] = useState(false);
   const [comment, setComment] = useState("");
   const ownRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const threadMention = useThreadMentionCompletion({
+    textareaRef,
+    value: comment,
+    onValueChange: setComment,
+  });
   const cardRef = props.cardRef ?? ownRef;
   const { position } = props;
 
@@ -79,6 +86,8 @@ export function SelectionCommentPopover<Q extends { readonly text: string }>(pro
             {`“${props.quote.text.replace(/\s+/g, " ").trim()}”`}
           </p>
           <Textarea
+            {...threadMention.textareaProps}
+            ref={textareaRef}
             size="sm"
             autoFocus
             value={comment}
@@ -87,12 +96,14 @@ export function SelectionCommentPopover<Q extends { readonly text: string }>(pro
             aria-label={gt("Comment on the selected text")}
             onChange={(event) => setComment(event.target.value)}
             onKeyDown={(event) => {
+              if (threadMention.onKeyDown(event)) return;
               if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault();
                 save();
               }
             }}
           />
+          {threadMention.popup}
           <div className="flex justify-end gap-1.5">
             <Button type="button" size="xs" variant="ghost" onClick={props.onDismiss}>
               {gt("Cancel")}

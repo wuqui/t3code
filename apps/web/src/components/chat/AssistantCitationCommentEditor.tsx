@@ -23,6 +23,7 @@ import {
 import { textDirection } from "~/textDirection";
 
 import { ComposerContextActionsContext } from "../composerContextActions";
+import { useThreadMentionCompletion } from "./ThreadMentionCompletion";
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { assistantCitationCommentChanged } from "./assistantCitationCommentDismissal";
@@ -107,6 +108,13 @@ export function AssistantCitationCommentEditor({
     textareaRef,
     onTextChange: updateComment,
   });
+  const threadMention = useThreadMentionCompletion({
+    textareaRef,
+    value: comment,
+    onValueChange: updateComment,
+    environmentId: environmentId ?? citation.environmentId,
+    disabled: speech.freezesEditor,
+  });
   const setupOpen = speech.setup.open;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the citation popover open while the voice setup dialog owns focus
   useEffect(() => {
@@ -176,6 +184,7 @@ export function AssistantCitationCommentEditor({
         }
       }}
     >
+<<<<<<< HEAD
       <TextFieldDictationCover speech={speech} inset="flush">
         <textarea
           ref={textareaRef}
@@ -212,10 +221,74 @@ export function AssistantCitationCommentEditor({
               } else {
                 submit();
               }
+||||||| parent of 2ee259edbb (feat(web): link threads with @ in text comments)
+      <textarea
+        ref={textareaRef}
+        readOnly={speech.freezesEditor}
+        aria-label={gt`Comment on selected text`}
+        aria-description={gt`Enter to save the citation comment; Command/Ctrl+Enter to save and send; Shift+Enter for a new line.`}
+        aria-invalid={commentTooLong || undefined}
+        placeholder={gt`Add an optional comment...`}
+        rows={2}
+        dir={textDirection(comment)}
+        className="field-sizing-content block max-h-40 min-h-16 w-full resize-none bg-transparent px-1 py-1.5 text-base outline-none placeholder:text-muted-foreground sm:text-sm"
+        value={comment}
+        onChange={(event) => updateComment(event.currentTarget.value)}
+        onKeyDown={(event) => {
+          if (
+            event.key === "Enter" &&
+            !event.shiftKey &&
+            !event.nativeEvent.isComposing &&
+            event.keyCode !== 229
+          ) {
+            event.preventDefault();
+            if (event.metaKey || event.ctrlKey) {
+              submitAndSend();
+            } else {
+              submit();
+=======
+      <textarea
+        {...threadMention.textareaProps}
+        ref={textareaRef}
+        readOnly={speech.freezesEditor}
+        aria-label={gt`Comment on selected text`}
+        aria-description={gt`Enter to save the citation comment; Command/Ctrl+Enter to save and send; Shift+Enter for a new line.`}
+        aria-invalid={commentTooLong || undefined}
+        placeholder={gt`Add an optional comment...`}
+        rows={2}
+        dir={textDirection(comment)}
+        className="field-sizing-content block max-h-40 min-h-16 w-full resize-none bg-transparent px-1 py-1.5 text-base outline-none placeholder:text-muted-foreground sm:text-sm"
+        value={comment}
+        onChange={(event) => updateComment(event.currentTarget.value)}
+        onKeyDown={(event) => {
+          if (threadMention.onKeyDown(event)) return;
+          if (
+            event.key === "Enter" &&
+            !event.shiftKey &&
+            !event.nativeEvent.isComposing &&
+            event.keyCode !== 229
+          ) {
+            event.preventDefault();
+            if (event.metaKey || event.ctrlKey) {
+              submitAndSend();
+            } else {
+              submit();
+>>>>>>> 2ee259edbb (feat(web): link threads with @ in text comments)
             }
+<<<<<<< HEAD
           }}
         />
       </TextFieldDictationCover>
+||||||| parent of 2ee259edbb (feat(web): link threads with @ in text comments)
+          }
+        }}
+      />
+=======
+          }
+        }}
+      />
+      {threadMention.popup}
+>>>>>>> 2ee259edbb (feat(web): link threads with @ in text comments)
       {commentTooLong ? (
         <p role="status" className="pt-1 text-xs text-destructive">
           <T>

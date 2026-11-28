@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vite-plus/test";
-import { observeSelectionActions } from "./selectionActions";
+import { observeSelectionActions, SELECTION_ACTION_PART_ATTRIBUTE } from "./selectionActions";
 
 describe("observeSelectionActions", () => {
   it("consumes Escape only while an action element is shown", () => {
@@ -49,5 +49,34 @@ describe("observeSelectionActions", () => {
     expect(escape(document.body)).toBe(true);
     expect(reached).toEqual([]);
     expect(onDismiss).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps the action card open for a press in a popup marked as part of it", () => {
+    using stack = new DisposableStack();
+    const append = () =>
+      stack.adopt(document.body.appendChild(document.createElement("div")), (e) => e.remove());
+    const element = append();
+    const card = append();
+    const popup = append();
+    popup.setAttribute(SELECTION_ACTION_PART_ATTRIBUTE, "");
+    const option = popup.appendChild(document.createElement("div"));
+    const outside = append();
+    const onDismiss = vi.fn();
+    const actions = observeSelectionActions({
+      element,
+      getActionElement: () => card,
+      onSelection: () => {},
+      onDismiss,
+    });
+    stack.defer(() => actions.dispose());
+
+    const press = (target: Element) =>
+      target.dispatchEvent(
+        new PointerEvent("pointerdown", { bubbles: true, isPrimary: true, button: 0 }),
+      );
+    press(option);
+    expect(onDismiss).not.toHaveBeenCalled();
+    press(outside);
+    expect(onDismiss).toHaveBeenCalledWith("cancel");
   });
 });
