@@ -104,6 +104,7 @@ export function buildNewThreadInProjectItems(
   input: ProjectItemsInput & {
     readonly currentProjectKey: string | null;
     readonly valuePrefix?: string;
+    readonly keepOpen?: boolean;
   },
 ) {
   return buildProjectActionItems({
@@ -130,6 +131,7 @@ export function buildNewThreadInProjectItems(
     icon: projectFaviconIcon(input),
     runProject: input.runProject,
     ...(input.pin ? { pin: input.pin } : {}),
+    ...(input.keepOpen ? { keepOpen: true } : {}),
   });
 }
 
