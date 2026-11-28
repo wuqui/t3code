@@ -15,6 +15,7 @@ import { TextFieldSpeechControls, useTextFieldSpeech } from "~/speech/useTextFie
 import { textDirection } from "~/textDirection";
 
 import { ComposerContextActionsContext } from "../composerContextActions";
+import { useThreadMentionCompletion } from "./ThreadMentionCompletion";
 import { Button } from "../ui/button";
 
 /** Lets the popover finish a running dictation, instead of discarding it, when it is dismissed. */
@@ -69,6 +70,13 @@ export function AssistantCitationCommentEditor({
     textareaRef,
     onTextChange: updateComment,
   });
+  const threadMention = useThreadMentionCompletion({
+    textareaRef,
+    value: comment,
+    onValueChange: updateComment,
+    environmentId: environmentId ?? citation.environmentId,
+    disabled: speech.freezesEditor,
+  });
   const setupOpen = speech.setup.open;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the citation popover open while the voice setup dialog owns focus
   useEffect(() => {
@@ -108,6 +116,7 @@ export function AssistantCitationCommentEditor({
       }}
     >
       <textarea
+        {...threadMention.textareaProps}
         ref={textareaRef}
         readOnly={speech.freezesEditor}
         aria-label={gt("Comment on selected text")}
@@ -122,6 +131,7 @@ export function AssistantCitationCommentEditor({
         value={comment}
         onChange={(event) => updateComment(event.currentTarget.value)}
         onKeyDown={(event) => {
+          if (threadMention.onKeyDown(event)) return;
           if (
             event.key === "Enter" &&
             !event.shiftKey &&
@@ -137,6 +147,7 @@ export function AssistantCitationCommentEditor({
           }
         }}
       />
+      {threadMention.popup}
       {commentTooLong ? (
         <p role="status" className="pt-1 text-xs text-destructive">
           <T>

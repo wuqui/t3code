@@ -43,6 +43,9 @@ export function isSelectionRectVisible(rect: SelectionRect, clips: readonly Sele
  * Interactive popovers pass getActionElement to keep editing their fields from replacing the
  * captured source selection.
  */
+/** Marks a portaled popup as part of the selection's action card. */
+export const SELECTION_ACTION_PART_ATTRIBUTE = "data-selection-action-part";
+
 export function observeSelectionActions({
   element,
   getActionElement,
@@ -73,8 +76,12 @@ export function observeSelectionActions({
   let timer: number | null = null;
   let frame: number | null = null;
 
+  // Popups the action card opens, like completions, render in a portal outside it.
   const isActionTarget = (target: EventTarget | null) =>
-    target !== null && (getActionElement?.()?.contains(target as Node) ?? false);
+    target !== null &&
+    ((getActionElement?.()?.contains(target as Node) ?? false) ||
+      (target instanceof Element &&
+        target.closest(`[${SELECTION_ACTION_PART_ATTRIBUTE}]`) !== null));
 
   const cancelPending = () => {
     if (timer !== null) view.clearTimeout(timer);
