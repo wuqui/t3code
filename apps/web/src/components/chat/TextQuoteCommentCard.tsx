@@ -11,6 +11,7 @@ import {
 } from "~/reviewCommentContext";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { TimelineRowCtx } from "./timelineRowContext";
+import { CommentText } from "./CommentText";
 
 const flat = (text: string) => text.replace(/\s+/g, " ");
 
@@ -70,7 +71,7 @@ export function TextQuoteCommentCard(props: {
       </button>
       {comment ? (
         <span className="mt-1.5 block whitespace-pre-wrap" dir={textDirection(comment)}>
-          {comment}
+          <CommentText text={comment} environmentId={ctx.threadRef?.environmentId} />
         </span>
       ) : null}
     </span>
