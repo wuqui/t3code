@@ -198,3 +198,22 @@ describe("matchComposerEnvironmentItems", () => {
     ).toEqual(["cloud"]);
   });
 });
+
+it("offers the most recently active threads for an empty query only when asked", () => {
+  const shells = [
+    shell("older", "Older thread", { updatedAt: "2026-10-01T00:00:00.000Z" }),
+    shell("newer", "Newer thread", { latestUserMessageAt: "2026-10-20T00:00:00.000Z" }),
+  ];
+  const base = {
+    shells,
+    environmentId,
+    linkedEnvironments: new Map(),
+    excludeThreadId: null,
+    query: "",
+    now: Date.parse("2026-10-21T00:00:00.000Z"),
+  };
+  expect(matchComposerThreadItems(base)).toEqual([]);
+  expect(
+    matchComposerThreadItems({ ...base, recentWhenEmpty: true }).map((item) => item.label),
+  ).toEqual(["Newer thread", "Older thread"]);
+});
