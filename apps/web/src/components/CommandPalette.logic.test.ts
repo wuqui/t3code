@@ -5,6 +5,7 @@ import { makeThreadFixture } from "../test-fixtures";
 import {
   buildProjectActionItems,
   buildThreadActionItems,
+  type CommandPaletteProject,
   filterCommandPaletteGroups,
   reduceCommandPaletteUiState,
   resolveAddProjectEntry,
@@ -376,5 +377,26 @@ describe("command palette search return", () => {
     state = reduceCommandPaletteSearchState(state, { type: "back" });
     expect(state.query).toBe(">new thread");
     expect(state.views).toHaveLength(0);
+  });
+});
+
+describe("buildProjectActionItems", () => {
+  const project = {
+    id: PROJECT_ID,
+    environmentId: EnvironmentId.make("local"),
+    title: "Repo",
+    displayName: "Repo",
+    workspaceRoot: "/repo",
+  } as unknown as CommandPaletteProject;
+
+  it("closes the palette by default and keeps it open when asked", () => {
+    const input = {
+      projects: [project],
+      valuePrefix: "p",
+      icon: () => null,
+      runProject: async () => {},
+    };
+    expect(buildProjectActionItems(input)[0]?.keepOpen).toBeUndefined();
+    expect(buildProjectActionItems({ ...input, keepOpen: true })[0]?.keepOpen).toBe(true);
   });
 });

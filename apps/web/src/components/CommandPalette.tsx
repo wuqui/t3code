@@ -1175,6 +1175,7 @@ function OpenCommandPaletteDialog(props: {
     projectGroupByTargetKey,
     locationByEnvironmentId: projectEnvironmentLocationById,
     valuePrefix: "project-threads",
+    keepOpen: true,
     runProject: async (project) => {
       const group = projectGroupByTargetKey.get(`${project.environmentId}:${project.id}`);
       const memberKeys = group
