@@ -33,6 +33,7 @@ import {
   isVideoAttachment,
 } from "../../types";
 import ChatMarkdown from "../ChatMarkdown";
+import { userBlockquotesToMarkdown } from "./userMessageBlockquotes";
 import {
   ArrowRightIcon,
   CalendarClockIcon,
@@ -1344,7 +1345,7 @@ const UserMessageBody = memo(function UserMessageBody(props: {
   }
   return (
     <ChatMarkdown
-      text={props.text}
+      text={userBlockquotesToMarkdown(props.text)}
       cwd={props.markdownCwd}
       threadRef={ctx.threadRef ?? undefined}
       skills={props.skills}
