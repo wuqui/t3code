@@ -36,6 +36,7 @@ import {
 import { resolveAssistantCitationCommentDismissal } from "./assistantCitationCommentDismissal";
 import { observeAssistantCitationCommentSource } from "./AssistantCitationSource";
 import { composerFloatingLayerProps } from "./composerEventScope";
+import { CommentText } from "./CommentText";
 import { textDirection } from "~/textDirection";
 
 function useCitationSourceLinkProps(citation: AssistantCitation) {
@@ -118,7 +119,7 @@ function ResponseCard({
       </Link>
       {comment ? (
         <span className="mt-1.5 block whitespace-pre-wrap" dir={textDirection(comment)}>
-          {comment}
+          <CommentText text={comment} environmentId={citation.environmentId} />
         </span>
       ) : null}
     </span>
