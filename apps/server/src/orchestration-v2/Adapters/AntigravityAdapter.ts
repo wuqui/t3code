@@ -31,6 +31,7 @@ import {
   type AntigravityAcpRuntimeInput,
   waitForAntigravityProfileMcpServers,
 } from "../../provider/acp/AntigravityAcpSupport.ts";
+import { antigravityPermissionRulesReader } from "../../provider/acp/AntigravityPermissionRules.ts";
 import {
   ANTIGRAVITY_SUBAGENT_BATCH_TITLE,
   antigravitySubagentLaunches,
@@ -190,6 +191,7 @@ export function makeAntigravityAcpAdapterFlavor(
   options: AntigravityAdapterOptions & AntigravityFlavorServices,
 ): AcpAdapterFlavor {
   const { profileDirectory } = options;
+  const readPermissionRules = antigravityPermissionRulesReader(profileDirectory);
   const antigravityClientFileRoots = (cwd: string | null, extraRoots: ReadonlyArray<string>) => [
     ...(cwd === null ? [] : [cwd]),
     ...extraRoots,
@@ -473,7 +475,8 @@ export function makeAntigravityAcpAdapterFlavor(
           request,
         }),
     },
-    permissionDisposition: antigravityPermissionDisposition,
+    permissionDisposition: (policy, request) =>
+      antigravityPermissionDisposition(policy, request, readPermissionRules()),
     approvalOptions: antigravityApprovalOptions,
     approvalPresentation: antigravityApprovalPresentation,
     extractPermissionQuestion: (request) => {
