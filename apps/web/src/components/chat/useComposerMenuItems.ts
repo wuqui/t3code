@@ -127,13 +127,16 @@ export function useComposerMenuItems({
   const settledPullRequestTextQuery =
     pullRequestTextQuery === debouncedPullRequestTextQuery ? pullRequestTextQuery : null;
   const isPathTrigger = composerTriggerKind === "path";
+  // `@@` offers only threads: no files, machines or models.
+  const isThreadOnlyTrigger = isPathTrigger && pathTriggerQuery.startsWith("@");
+  const mentionQuery = isThreadOnlyTrigger ? pathTriggerQuery.slice(1) : pathTriggerQuery;
   const environmentThreadShells = useVisibleThreadShells(isPathTrigger);
   const projects = useProjects();
   // Mounts older settled threads matching the mention, here and on linked machines, which shells
   // may leave out.
   useThreadSearch(
     isPathTrigger ? [environmentId, ...linkedEnvironments.keys()] : [],
-    pathTriggerQuery,
+    mentionQuery,
     { titlesOnly: true },
   );
   // The user's machines feed `@` machine matches; the catalog summary is cheap and stable.
@@ -147,8 +150,8 @@ export function useComposerMenuItems({
   const workspaceEntries = useComposerPathSearch(
     {
       environmentId,
-      cwd: isPathTrigger ? gitCwd : null,
-      query: isPathTrigger ? pathTriggerQuery : null,
+      cwd: isPathTrigger && !isThreadOnlyTrigger ? gitCwd : null,
+      query: isPathTrigger && !isThreadOnlyTrigger ? pathTriggerQuery : null,
     },
     messages,
   );
@@ -213,6 +216,20 @@ export function useComposerMenuItems({
 
   const items = ((): ComposerCommandItem[] => {
     if (!composerTrigger) return [];
+    if (composerTrigger.kind === "path" && isThreadOnlyTrigger) {
+      return matchComposerThreadItems(
+        {
+          shells: environmentThreadShells,
+          environmentId,
+          linkedEnvironments,
+          excludeThreadId: activeThreadId,
+          query: mentionQuery,
+          now,
+          recentWhenEmpty: true,
+        },
+        messages,
+      );
+    }
     if (composerTrigger.kind === "path") {
       return [
         ...matchComposerThreadItems(
@@ -430,7 +447,7 @@ export function useComposerMenuItems({
     return [];
   })();
   const isLoading =
-    (composerTriggerKind === "path" && workspaceEntries.isPending) ||
+    (composerTriggerKind === "path" && !isThreadOnlyTrigger && workspaceEntries.isPending) ||
     ((composerTriggerKind === "skill" || composerTriggerKind === "slash-command") &&
       workspaceSkillsScanning) ||
     (composerTriggerKind === "pull-request" &&
@@ -457,6 +474,9 @@ export function useComposerMenuItems({
       return composerTrigger?.query
         ? gt`No pull request matches ${{ query: composerTrigger.query }}.`
         : gt`No pull requests found in this repository.`;
+    }
+    if (isThreadOnlyTrigger) {
+      return gt("No matching threads.");
     }
     return composerTriggerKind === "path"
       ? gt`No matching files or folders.`
