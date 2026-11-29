@@ -11,7 +11,7 @@ describe("antigravityPermissionRulesReader", () => {
     const profile = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "agy-rules-"));
     try {
       const read = antigravityPermissionRulesReader(profile);
-      expect(read()).toEqual({ allow: [], deny: [] });
+      expect(read()).toEqual({ allow: [], ask: [], deny: [] });
 
       const settings = NodePath.join(profile, "antigravity-acp", "settings.json");
       NodeFS.mkdirSync(NodePath.dirname(settings), { recursive: true });
@@ -26,13 +26,13 @@ describe("antigravityPermissionRulesReader", () => {
         JSON.stringify({ permissions: { allow: [], deny: ["mcp(fastmail/send_email)"] } }),
       );
       NodeFS.utimesSync(settings, 1_800_000_000, 1_800_000_000);
-      expect(read()).toEqual({ allow: [], deny: ["mcp(fastmail/send_email)"] });
+      expect(read()).toEqual({ allow: [], ask: [], deny: ["mcp(fastmail/send_email)"] });
     } finally {
       NodeFS.rmSync(profile, { recursive: true, force: true });
     }
   });
 
   it("reads no rules without a profile directory", () => {
-    expect(antigravityPermissionRulesReader(undefined)()).toEqual({ allow: [], deny: [] });
+    expect(antigravityPermissionRulesReader(undefined)()).toEqual({ allow: [], ask: [], deny: [] });
   });
 });
