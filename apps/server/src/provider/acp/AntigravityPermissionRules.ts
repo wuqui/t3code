@@ -8,7 +8,7 @@ import {
   type AntigravityPermissionRules,
 } from "./AntigravityAcpSupport.ts";
 
-const NO_RULES: AntigravityPermissionRules = { allow: [], deny: [] };
+const NO_RULES: AntigravityPermissionRules = { allow: [], ask: [], deny: [] };
 
 /**
  * Reads the rules from `<profileDirectory>/antigravity-acp/settings.json`, again only after the

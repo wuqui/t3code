@@ -38,7 +38,10 @@ import { T3_MCP_TOOL_NAMES } from "@t3tools/shared/t3McpToolPresentation";
 import packageJson from "../../../package.json" with { type: "json" };
 import { TOOL_CALL, TOOL_SEARCH } from "../../mcp/McpToolExposure.ts";
 import { ANTIGRAVITY_PLUGIN_MANIFEST_PATHS } from "../Drivers/AntigravitySkills.ts";
-import { normalizeAntigravitySessionUpdate } from "./AntigravityProtocol.ts";
+import {
+  isAntigravityUserInputRequest,
+  normalizeAntigravitySessionUpdate,
+} from "./AntigravityProtocol.ts";
 
 export interface AntigravityAcpRuntimeInput extends Omit<
   AcpSessionRuntime.AcpSessionRuntimeOptions,
@@ -262,10 +265,11 @@ function isAntigravityT3McpRequest(request: EffectAcpSchema.RequestPermissionReq
 /** The `permissions` rules in agy's profile settings.json, as `mcp(<server>/<tool>)` strings. */
 export interface AntigravityPermissionRules {
   readonly allow: ReadonlyArray<string>;
+  readonly ask: ReadonlyArray<string>;
   readonly deny: ReadonlyArray<string>;
 }
 
-const NO_PERMISSION_RULES: AntigravityPermissionRules = { allow: [], deny: [] };
+const NO_PERMISSION_RULES: AntigravityPermissionRules = { allow: [], ask: [], deny: [] };
 
 export function parseAntigravityPermissionRules(
   settings: string | undefined,
@@ -279,7 +283,11 @@ export function parseAntigravityPermissionRules(
   }
   const rules = (value: unknown) =>
     Array.isArray(value) ? value.filter((rule): rule is string => typeof rule === "string") : [];
-  return { allow: rules(permissions?.allow), deny: rules(permissions?.deny) };
+  return {
+    allow: rules(permissions?.allow),
+    ask: rules(permissions?.ask),
+    deny: rules(permissions?.deny),
+  };
 }
 
 const ANTIGRAVITY_MCP_RULE = /^mcp\((?<server>[^/()]+)\/(?<tool>[^()]+)\)$/;
@@ -317,6 +325,39 @@ function antigravityRuleDisposition(
   if (rules.deny.some((rule) => antigravityMcpRuleMatches(rule, request))) return "deny";
   if (rules.allow.some((rule) => antigravityMcpRuleMatches(rule, request))) return "allow";
   return undefined;
+}
+
+/**
+ * What "Allow for this session" remembers for a request: the MCP tool as its rule names it, the
+ * exact shell command, or else the tool kind. None when a deny or ask rule names the tool, so a
+ * session approval never outranks settings.json.
+ */
+export function antigravitySessionApprovalKey(
+  request: EffectAcpSchema.RequestPermissionRequest,
+  rules: AntigravityPermissionRules = NO_PERMISSION_RULES,
+): string | undefined {
+  if (isAntigravityUserInputRequest(request)) return undefined;
+  const matches = (rule: string) => antigravityMcpRuleMatches(rule, request);
+  if (rules.deny.some(matches) || rules.ask.some(matches)) return undefined;
+  const title = request.toolCall.title?.trim() ?? "";
+  const rawInput = unknownRecord(request.toolCall.rawInput);
+  const proxiedTool = ANTIGRAVITY_PROXIED_MCP_TITLE.exec(title)?.groups?.tool;
+  if (
+    proxiedTool !== undefined &&
+    typeof rawInput?.ServerName === "string" &&
+    rawInput.ToolName === proxiedTool
+  ) {
+    return `mcp(${rawInput.ServerName}/${proxiedTool})`;
+  }
+  if (typeof rawInput?.CommandLine === "string") {
+    const command = rawInput.CommandLine.trim();
+    return command ? `command(${command})` : undefined;
+  }
+  // The title joins server and tool with "_", which both may contain, so keep the whole name.
+  const mcpName = ANTIGRAVITY_MCP_TITLE.exec(title)?.groups?.name;
+  if (mcpName !== undefined) return `mcp_${mcpName}`;
+  const kind = request.toolCall.kind;
+  return kind ? `kind(${kind})` : undefined;
 }
 
 export function antigravityPermissionDisposition(

@@ -114,8 +114,13 @@ function antigravitySecurityWarning(option: EffectAcpSchema.PermissionOption): s
     : text;
 }
 
+/**
+ * `remembersForSession`: T3 can remember the approval for the session, which agy offers no
+ * `allow_always` for on most tools.
+ */
 export function antigravityApprovalOptions(
   request: EffectAcpSchema.RequestPermissionRequest,
+  remembersForSession = false,
 ): ReadonlyArray<ProviderApprovalOption> {
   if (isAntigravityUserInputRequest(request)) return [];
   const options: ProviderApprovalOption[] = [];
@@ -133,6 +138,8 @@ export function antigravityApprovalOptions(
       label: "Allow for this thread",
       ...(warning ? { warning } : {}),
     });
+  } else if (once && remembersForSession) {
+    options.push({ decision: "acceptForSession", label: "Allow for this session" });
   }
   if (optionWithKind("reject_once")) {
     options.push({ decision: "decline", label: "Deny" });

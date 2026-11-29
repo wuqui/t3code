@@ -6926,6 +6926,143 @@ describe("AcpAdapterV2", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
+  it.effect("remembers Allow for this session by the flavor's key until the session ends", () =>
+    Effect.gen(function* () {
+      const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const selfInvocation = yield* resolveSelfInvocation();
+      const mockAgentPath = yield* bundledMockAgentPath;
+      type RuntimeService = AcpSessionRuntime.AcpSessionRuntime["Service"];
+      let requestPermission: Parameters<RuntimeService["handleRequestPermission"]>[0] | undefined;
+      let runtimeInput: AcpAdapterV2RuntimeInput | undefined;
+      const makeRuntime = makeMockRuntime({
+        childProcessSpawner,
+        mockAgentPath,
+        environment: { T3_ACP_HANG_PROMPT_FOREVER: "1" },
+        wrapRuntime: (runtime) => ({
+          ...runtime,
+          handleRequestPermission: (handler) =>
+            Effect.sync(() => {
+              requestPermission = handler;
+            }).pipe(Effect.andThen(runtime.handleRequestPermission(handler))),
+        }),
+      });
+      const instanceId = ProviderInstanceId.make("acp-test-session-approval");
+      const adapter = yield* makeAcpAdapterV2({
+        instanceId,
+        flavor: {
+          driver: ACP_TEST_DRIVER,
+          capabilities: AcpProviderCapabilitiesV2,
+          interruptPromptOnCancel: true,
+          approvalOptions: () => [
+            { decision: "accept", label: "Allow once" },
+            { decision: "acceptForSession", label: "Allow for this session" },
+            { decision: "cancel", label: "Cancel" },
+          ],
+          sessionApprovalKey: (request) =>
+            request.toolCall.title === "Ask every time"
+              ? undefined
+              : `tool(${request.toolCall.title})`,
+          makeRuntime: (input) =>
+            Effect.sync(() => {
+              runtimeInput = input;
+            }).pipe(Effect.andThen(makeRuntime(input))),
+        },
+        selfInvocation,
+        clientTerminals: {},
+      });
+      const threadId = ThreadId.make("thread-acp-session-approval");
+      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        runtimeMode: "approval-required",
+        interactionMode: "default",
+        cwd: process.cwd(),
+      });
+      const modelSelection = { instanceId, model: "default" } as const;
+      const runtime = yield* adapter.openSession({
+        threadId,
+        providerSessionId: ProviderSessionId.make("provider-session-acp-session-approval"),
+        modelSelection,
+        runtimePolicy,
+      });
+      const providerThread = yield* runtime.ensureThread({
+        threadId,
+        modelSelection,
+        runtimePolicy,
+      });
+      const turnFiber = yield* runtime
+        .startTurn(
+          makeTurnInput({
+            threadId,
+            providerThread,
+            instanceId,
+            runtimePolicy,
+            now: yield* DateTime.now,
+          }),
+        )
+        .pipe(Effect.forkScoped);
+      const handleRequestPermission = requestPermission;
+      if (handleRequestPermission === undefined || runtimeInput?.onOutgoingResponse === undefined) {
+        return yield* Effect.die("ACP runtime must register a permission handler");
+      }
+      const onOutgoingResponse = runtimeInput.onOutgoingResponse;
+      const options = [
+        { optionId: "allow-once", name: "Allow", kind: "allow_once" },
+        { optionId: "reject-once", name: "Reject", kind: "reject_once" },
+      ] as const;
+      const ask = (toolCallId: string, title: string) =>
+        handleRequestPermission(
+          { sessionId: "mock-session-1", toolCall: { toolCallId, title, kind: "other" }, options },
+          { requestId: `${toolCallId}-request`, method: "session/request_permission" },
+        ).pipe(Effect.forkScoped);
+      const nextPending = runtime.events.pipe(
+        Stream.filter(
+          (event) =>
+            event.type === "runtime_request.updated" && event.runtimeRequest.status === "pending",
+        ),
+        Stream.runHead,
+        Effect.map(Option.getOrThrow),
+      );
+
+      const first = yield* ask("click-1", "Click");
+      const pending = yield* nextPending;
+      if (
+        pending.type !== "runtime_request.updated" ||
+        pending.runtimeRequest.providerTurnId === null
+      ) {
+        return yield* Effect.die("Expected an ACP approval request");
+      }
+      const responseFiber = yield* runtime
+        .respondToRuntimeRequest({
+          requestId: pending.runtimeRequest.id,
+          decision: "acceptForSession",
+        })
+        .pipe(Effect.forkScoped);
+      assert.deepEqual((yield* Fiber.join(first)).outcome, {
+        outcome: "selected",
+        optionId: "allow-once",
+      });
+      yield* onOutgoingResponse("click-1-request");
+      yield* Fiber.join(responseFiber);
+
+      const second = yield* ask("click-2", "Click");
+      yield* onOutgoingResponse("click-2-request");
+      assert.deepEqual((yield* Fiber.join(second)).outcome, {
+        outcome: "selected",
+        optionId: "allow-once",
+      });
+
+      const unkeyed = yield* ask("ask-1", "Ask every time");
+      const stillAsks = yield* nextPending;
+      assert.equal(stillAsks.type, "runtime_request.updated");
+      yield* Fiber.interrupt(unkeyed);
+
+      yield* runtime.interruptTurn({
+        providerThread,
+        providerTurnId: pending.runtimeRequest.providerTurnId,
+      });
+      yield* Fiber.join(turnFiber);
+    }).pipe(Effect.provide(layerTest)),
+  );
+
   const startAutoAcceptEditsTurn = Effect.fn(function* (
     name: string,
     agentEnvironment?: (folders: {
