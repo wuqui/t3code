@@ -238,6 +238,32 @@ describe("Antigravity permissions and questions", () => {
     expect(antigravityApprovalOptions(permissionRequest)[1]).not.toHaveProperty("warning");
   });
 
+  it("offers allowing for this session only when T3 can remember it and agy has no allow_always", () => {
+    const onceOnly = {
+      ...permissionRequest,
+      options: [
+        { optionId: "run-this-time", name: "Allow", kind: "allow_once" },
+        { optionId: "stop-this-command", name: "Deny", kind: "reject_once" },
+      ],
+    } satisfies EffectAcpSchema.RequestPermissionRequest;
+    expect(antigravityApprovalOptions(onceOnly)).toEqual([
+      { decision: "accept", label: "Allow once" },
+      { decision: "decline", label: "Deny" },
+      { decision: "cancel", label: "Cancel" },
+    ]);
+    expect(antigravityApprovalOptions(onceOnly, true)).toEqual([
+      { decision: "accept", label: "Allow once" },
+      { decision: "acceptForSession", label: "Allow for this session" },
+      { decision: "decline", label: "Deny" },
+      { decision: "cancel", label: "Cancel" },
+    ]);
+    expect(
+      antigravityApprovalOptions(permissionRequest, true).filter(
+        (option) => option.decision === "acceptForSession",
+      ),
+    ).toEqual([{ decision: "acceptForSession", label: "Allow for this thread" }]);
+  });
+
   it("routes the captured native question to single-choice input, not approval", () => {
     expect(isAntigravityUserInputRequest(questionRequest)).toBe(true);
     expect(extractAntigravityUserInputQuestion(questionRequest)).toEqual({

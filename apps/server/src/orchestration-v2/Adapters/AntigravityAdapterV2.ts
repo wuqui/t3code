@@ -22,6 +22,7 @@ import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSession
 import {
   antigravityAppendsSystemPrompt,
   antigravityPermissionDisposition,
+  antigravitySessionApprovalKey,
   antigravityPermissionMode,
   antigravityRuntimeModeForSessionMode,
   antigravitySteersWithPrompt,
@@ -301,7 +302,12 @@ export function makeAntigravityAcpAdapterFlavor(
     },
     permissionDisposition: (policy, request) =>
       antigravityPermissionDisposition(policy, request, readPermissionRules()),
-    approvalOptions: antigravityApprovalOptions,
+    approvalOptions: (request) =>
+      antigravityApprovalOptions(
+        request,
+        antigravitySessionApprovalKey(request, readPermissionRules()) !== undefined,
+      ),
+    sessionApprovalKey: (request) => antigravitySessionApprovalKey(request, readPermissionRules()),
     extractPermissionQuestion: (request) => {
       const question = extractAntigravityUserInputQuestion(request);
       if (question === undefined) return undefined;

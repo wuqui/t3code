@@ -17,6 +17,7 @@ import {
   applyAntigravityAcpModelSelection,
   antigravityPermissionDisposition,
   parseAntigravityPermissionRules,
+  antigravitySessionApprovalKey,
   antigravityServesT3Code,
   antigravitySessionMeta,
   antigravitySessionMode,
@@ -282,9 +283,40 @@ describe("antigravityPermissionDisposition with profile rules", () => {
     ).toBe("deny");
   });
 
+  it("keys session approvals by tool, never for a tool a deny or ask rule names", () => {
+    expect(
+      antigravitySessionApprovalKey(
+        request("MCP Tool click", { ServerName: "cua-driver", ToolName: "click" }),
+        rules,
+      ),
+    ).toBe("mcp(cua-driver/click)");
+    expect(antigravitySessionApprovalKey(request("Run mcp_cua-driver_click?"), rules)).toBe(
+      "mcp_cua-driver_click",
+    );
+    expect(antigravitySessionApprovalKey(request("Run ls", { CommandLine: "ls -la" }), rules)).toBe(
+      "command(ls -la)",
+    );
+    expect(
+      antigravitySessionApprovalKey(
+        {
+          sessionId: "session-1",
+          toolCall: { toolCallId: "call-2", title: "Edit file", kind: "edit" },
+          options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }],
+        },
+        rules,
+      ),
+    ).toBe("kind(edit)");
+    expect(
+      antigravitySessionApprovalKey(request("Run mcp_fastmail_draft_email?"), rules),
+    ).toBeUndefined();
+    expect(
+      antigravitySessionApprovalKey(request("Run mcp_fastmail_send_email?"), rules),
+    ).toBeUndefined();
+  });
+
   it("reads no rules from missing or broken settings", () => {
-    expect(parseAntigravityPermissionRules(undefined)).toEqual({ allow: [], deny: [] });
-    expect(parseAntigravityPermissionRules("{not json")).toEqual({ allow: [], deny: [] });
+    expect(parseAntigravityPermissionRules(undefined)).toEqual({ allow: [], ask: [], deny: [] });
+    expect(parseAntigravityPermissionRules("{not json")).toEqual({ allow: [], ask: [], deny: [] });
   });
 });
 
