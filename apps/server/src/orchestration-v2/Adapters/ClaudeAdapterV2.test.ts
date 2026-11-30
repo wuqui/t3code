@@ -367,6 +367,21 @@ describe("ClaudeAdapterV2 runtime query policy", () => {
     assert.isNull(bare.extraArgs?.["plugin-dir"]);
   });
 
+  it("offers Claude's task tools unless the person set them", () => {
+    const appThread = {
+      lineage: {
+        parentThreadId: null,
+        relationshipToParent: null,
+        rootThreadId: ThreadId.make("t"),
+      },
+    };
+    const taskTools = (environment: NodeJS.ProcessEnv) =>
+      ClaudeAdapterV2.claudeQueryEnvironment(environment, appThread, undefined)
+        .CLAUDE_CODE_ENABLE_TODO_TOOLS;
+    assert.equal(taskTools({}), "1");
+    assert.equal(taskTools({ CLAUDE_CODE_ENABLE_TODO_TOOLS: "0" }), "0");
+  });
+
   it("makes a resumed Claude session wait for its MCP servers before the first request", () => {
     const appThread = {
       lineage: {

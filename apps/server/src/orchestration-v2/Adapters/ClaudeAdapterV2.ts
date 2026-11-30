@@ -2681,11 +2681,15 @@ export function claudeQueryEnvironment(
       ? subagentPromptCacheTtl
       : undefined;
   const blockingMcpConnect = resume && environment.MCP_CONNECTION_NONBLOCKING === undefined;
-  if (promptCacheTtl === undefined && !blockingMcpConnect) {
+  // Claude 5 offers its task tools through the SDK only when asked; their lists fill the thread's
+  // tasks. A value the person set, "0" included, stands.
+  const taskTools = environment.CLAUDE_CODE_ENABLE_TODO_TOOLS === undefined;
+  if (promptCacheTtl === undefined && !blockingMcpConnect && !taskTools) {
     return environment;
   }
   return {
     ...environment,
+    ...(taskTools ? { CLAUDE_CODE_ENABLE_TODO_TOOLS: "1" } : {}),
     ...(promptCacheTtl === undefined ? {} : { CLAUDE_CODE_PROMPT_CACHE_TTL: promptCacheTtl }),
     ...(blockingMcpConnect ? { MCP_CONNECTION_NONBLOCKING: "0" } : {}),
   };
