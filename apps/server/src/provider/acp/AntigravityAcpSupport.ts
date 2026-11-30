@@ -277,6 +277,44 @@ function antigravityMcpRuleMatches(
 }
 
 /**
+ * What an MCP call's approval card names. agy sends these as commands without a command line, so
+ * the card would read "Ran command"; it names the tool, its server and its arguments instead.
+ * The title joins server and tool with "_", so a rule that names the call splits them.
+ */
+export function antigravityMcpApproval(
+  request: EffectAcpSchema.RequestPermissionRequest,
+  rules: AntigravityPermissionRules = NO_PERMISSION_RULES,
+): { readonly prompt: string; readonly appName?: string; readonly reason?: string } | undefined {
+  const title = request.toolCall.title?.trim() ?? "";
+  const rawInput = unknownRecord(request.toolCall.rawInput);
+  const proxiedTool = ANTIGRAVITY_PROXIED_MCP_TITLE.exec(title)?.groups?.tool;
+  let server: string | undefined;
+  let tool: string;
+  let args: Record<string, unknown> | undefined;
+  if (proxiedTool !== undefined && typeof rawInput?.ServerName === "string") {
+    const { ServerName, ToolName: _tool, ...rest } = rawInput;
+    server = ServerName;
+    tool = proxiedTool;
+    args = rest;
+  } else {
+    const name = ANTIGRAVITY_MCP_TITLE.exec(title)?.groups?.name;
+    if (name === undefined || typeof rawInput?.CommandLine === "string") return undefined;
+    const named = [...rules.ask, ...rules.deny, ...rules.allow]
+      .map((rule) => ANTIGRAVITY_MCP_RULE.exec(rule)?.groups)
+      .find((ruled) => ruled !== undefined && `${ruled.server}_${ruled.tool}` === name);
+    server = named?.server ?? (name.startsWith("t3-code_") ? "t3-code" : undefined);
+    tool = server === undefined ? name : name.slice(server.length + 1);
+    args = rawInput;
+  }
+  const shown = args === undefined || Object.keys(args).length === 0 ? "" : JSON.stringify(args);
+  return {
+    prompt: server === undefined ? tool : `${server}/${tool}`,
+    ...(server === undefined ? {} : { appName: server }),
+    ...(shown === "" ? {} : { reason: shown.length > 600 ? `${shown.slice(0, 600)}…` : shown }),
+  };
+}
+
+/**
  * agy forwards MCP calls to the client even when its own `permissions` rules allow them, so T3
  * answers those rules itself: deny wins over allow.
  */

@@ -446,6 +446,8 @@ interface T3ApprovalCard {
   readonly prompt?: string;
   readonly options?: ReadonlyArray<ProviderApprovalOption>;
   readonly pushHooks?: ProviderApprovalPushHooks;
+  readonly appName?: string;
+  readonly reason?: string;
 }
 
 /** T3 Code's own requests approve one call; nothing about them is remembered. */
@@ -618,6 +620,14 @@ export interface AcpAdapterV2Flavor {
   readonly approvalOptions?: (
     request: EffectAcpSchema.RequestPermissionRequest,
   ) => ReadonlyArray<ProviderApprovalOption>;
+  /** What the approval card says for a permission request, where the parsed request says too little. */
+  readonly describeApproval?: (request: EffectAcpSchema.RequestPermissionRequest) =>
+    | {
+        readonly prompt: string;
+        readonly appName?: string;
+        readonly reason?: string;
+      }
+    | undefined;
   /**
    * The agent hands MCP servers' form elicitations to T3, so T3 Code's own requests show as
    * approval cards here and only the person's answer approves one.
@@ -7624,10 +7634,15 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               ? (() => {
                   const parsed = parsePermissionRequest(params);
                   const approvalOptions = flavor.approvalOptions?.(params);
+                  const described = flavor.describeApproval?.(params);
                   return {
                     nativeRequestId: params.toolCall.toolCallId,
-                    requestKind: providerRequestKind(parsed.kind),
-                    ...(parsed.detail === undefined ? {} : { prompt: parsed.detail }),
+                    ...(described === undefined
+                      ? {
+                          requestKind: providerRequestKind(parsed.kind),
+                          ...(parsed.detail === undefined ? {} : { prompt: parsed.detail }),
+                        }
+                      : { requestKind: "permission" as const, ...described }),
                     ...(approvalOptions === undefined ? {} : { options: approvalOptions }),
                   };
                 })()
@@ -7707,6 +7722,8 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             ...(card.prompt === undefined ? {} : { prompt: card.prompt }),
             ...(card.options === undefined ? {} : { options: card.options }),
             ...(card.pushHooks === undefined ? {} : { pushHooks: card.pushHooks }),
+            ...(card.appName === undefined ? {} : { appName: card.appName }),
+            ...(card.reason === undefined ? {} : { reason: card.reason }),
           };
           yield* Ref.update(pendingRuntimeRequests, (current) => {
             const updated = new Map(current);
