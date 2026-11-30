@@ -20,6 +20,7 @@ import { v2Now, v2Projection, v2ThreadShell } from "./orchestrationV2TestFixture
 import {
   createQuestionHistoryProjector,
   createChildThreadApprovalsAtom,
+  createThreadApprovalsAtom,
   type PendingThreadRequests,
   derivePendingThreadRequests,
   approvalTextParts,
@@ -470,6 +471,55 @@ it("loads only child approvals and retains their destination across environments
   );
   expect(registry.get(approvalsAtom(parent))).toEqual([]);
   expect(readDetails).not.toHaveBeenCalled();
+  unmount();
+  registry.dispose();
+});
+
+it("collects every listed thread's approvals across environments for one inbox", () => {
+  const local = EnvironmentId.make("local");
+  const remote = EnvironmentId.make("remote");
+  const shell = (environmentId: EnvironmentId, id: string, hasPendingApprovals: boolean) => ({
+    ...presentThreadShell(environmentId, v2ThreadShell),
+    id: ThreadId.make(id),
+    title: id,
+    hasPendingApprovals,
+  });
+  const threads = Atom.make([
+    shell(local, "asks", true),
+    shell(remote, "asks-on-qmb", true),
+    shell(local, "idle", false),
+  ]);
+  const details = Atom.family((key: string) =>
+    Atom.make<PendingThreadRequests | null>({
+      approvals: [
+        {
+          requestId: RuntimeRequestId.make(key),
+          requestKind: "permission",
+          detail: "fastmail/draft_email",
+          createdAt: "2026-11-30T00:00:00Z",
+          responseCapability: "live",
+        },
+      ],
+      userInputs: [],
+    }),
+  );
+  const readDetails = vi.fn((ref: ScopedThreadRef) => details(threadKey(ref)));
+  const inbox = createThreadApprovalsAtom({
+    threadsAtom: threads,
+    pendingRequestsAtom: readDetails,
+  });
+  const registry = AtomRegistry.make();
+  const unmount = registry.mount(inbox);
+  const pending = registry.get(inbox);
+  expect(pending.map((entry) => [entry.thread.environmentId, entry.title])).toEqual([
+    [local, "asks"],
+    [remote, "asks-on-qmb"],
+  ]);
+  // Only threads asking for approval load their details.
+  expect(readDetails.mock.calls.map(([ref]) => ref.threadId)).not.toContain("idle");
+  // An unrelated change keeps the same list, so nothing re-renders.
+  registry.set(threads, [...registry.get(threads)]);
+  expect(registry.get(inbox)).toBe(pending);
   unmount();
   registry.dispose();
 });
