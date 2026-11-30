@@ -188,6 +188,7 @@ import { openGuestShareDialog } from "./chat/guestShareDialogState";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
 import { canMoveThreadWorkspace, openThreadWorkspaceDialog } from "../state/threadWorkspace";
 import { openThreadHandoffDialog, readCanMoveThreads } from "../state/threadHandoff";
+import { openThreadQuickReply } from "./chat/threadQuickReplyState";
 import {
   buildThreadRouteParams,
   resolveActiveThreadRouteRef,
@@ -3543,6 +3544,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           }
           case "rename":
             startThreadRename(threadRef, thread.title);
+            return;
+          case "reply":
+            openThreadQuickReply(threadRef);
             return;
           case "share-guest":
             openGuestShareDialog(threadRef);
