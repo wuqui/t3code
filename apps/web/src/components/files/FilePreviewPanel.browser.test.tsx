@@ -1027,11 +1027,18 @@ describe("workspace browser preview refresh", () => {
     await using screen = await render(filePreview(relativePath, workspaceMutationId));
     const shownIframeSrc = () =>
       screen.container.querySelector('iframe:not([aria-hidden="true"])')?.getAttribute("src");
-    await vi.waitFor(() => expect(shownIframeSrc()?.startsWith(v1Url)).toBe(true));
+    // Workspace PDFs open in the in-app viewer, which offers comments; it has no frame to read,
+    // so a PDF shows its reload by the revision it asks the new URL for.
+    if (!isPdf) await vi.waitFor(() => expect(shownIframeSrc()?.startsWith(v1Url)).toBe(true));
+    else await vi.waitFor(() => expect(seenRevisions.length).toBeGreaterThan(0));
 
     await userEvent.click(screen.getByRole("button", { name: "Refresh workspace files" }));
 
-    await vi.waitFor(() => expect(shownIframeSrc()?.startsWith(v2Url)).toBe(true));
+    if (!isPdf) await vi.waitFor(() => expect(shownIframeSrc()?.startsWith(v2Url)).toBe(true));
+    else
+      await vi.waitFor(() =>
+        expect(seenRevisions.some((revision) => revision !== workspaceMutationId)).toBe(true),
+      );
     expect(seenRevisions.at(-1)).not.toBe(workspaceMutationId);
     if (isPdf) expect(state.fileRefresh).not.toHaveBeenCalled();
     else expect(state.fileRefresh).toHaveBeenCalledOnce();
