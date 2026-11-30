@@ -1,6 +1,8 @@
 import type { EnvironmentId } from "@t3tools/contracts";
-import { Fragment } from "react";
+import { collectComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import { replaceThreadLinks, type ThreadLink } from "@t3tools/shared/threadLinks";
+import { ImageIcon } from "lucide-react";
+import { Fragment } from "react";
 
 import { useThreadRouteRef } from "~/hooks/useThreadRouteTarget";
 
@@ -10,6 +12,7 @@ import { MarkdownThreadLink } from "./MarkdownThreadLink";
 export type CommentTextSegment = { readonly key: number } & (
   | { readonly kind: "text"; readonly text: string }
   | { readonly kind: "thread"; readonly link: ThreadLink; readonly label: string | null }
+  | { readonly kind: "image"; readonly label: string }
 );
 
 // Private-use characters mark where each link stood; a comment has no reason to hold them.
@@ -17,8 +20,41 @@ const MARK_START = "";
 const MARK_END = "";
 const MARK = new RegExp(`${MARK_START}(\\d+)${MARK_END}`, "g");
 
-/** A comment's text split around its thread links, so the links can show as threads. */
+/** Splits a text segment around the images pasted into the comment. */
+function splitImages(
+  segment: Extract<CommentTextSegment, { kind: "text" }>,
+): ReadonlyArray<CommentTextSegment> {
+  const images = collectComposerContextReferences(segment.text).filter(
+    (occurrence) => occurrence.kind === "image",
+  );
+  if (images.length === 0) return [segment];
+  const segments: CommentTextSegment[] = [];
+  let cursor = 0;
+  for (const image of images) {
+    if (image.start > cursor) {
+      segments.push({
+        key: segment.key + cursor,
+        kind: "text",
+        text: segment.text.slice(cursor, image.start),
+      });
+    }
+    segments.push({ key: segment.key + image.start, kind: "image", label: image.label });
+    cursor = image.end;
+  }
+  if (cursor < segment.text.length) {
+    segments.push({ key: segment.key + cursor, kind: "text", text: segment.text.slice(cursor) });
+  }
+  return segments;
+}
+
+/** A comment's text split around its thread links and images, so those show as chips. */
 export function splitCommentThreadLinks(text: string): ReadonlyArray<CommentTextSegment> {
+  return splitThreadLinks(text).flatMap((segment) =>
+    segment.kind === "text" ? splitImages(segment) : [segment],
+  );
+}
+
+function splitThreadLinks(text: string): ReadonlyArray<CommentTextSegment> {
   const links: Array<{ link: ThreadLink; label: string | null }> = [];
   const marked = replaceThreadLinks(text, (link, label) => {
     links.push({ link, label: label?.trim() || null });
@@ -50,6 +86,14 @@ export function CommentText(props: {
   return splitCommentThreadLinks(props.text).map((segment) =>
     segment.kind === "text" ? (
       <Fragment key={segment.key}>{segment.text}</Fragment>
+    ) : segment.kind === "image" ? (
+      <span
+        key={segment.key}
+        className="inline-flex items-baseline gap-1 rounded-sm bg-muted px-1 text-foreground"
+      >
+        <ImageIcon aria-hidden="true" className="size-3 self-center opacity-70" />
+        {segment.label}
+      </span>
     ) : environmentId === null ? (
       <span key={segment.key}>{segment.label ?? segment.link.threadId}</span>
     ) : (

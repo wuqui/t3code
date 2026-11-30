@@ -14,7 +14,10 @@ import type { Nodes } from "mdast";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
 
-import { expandAssistantCitationsForProvider } from "./assistantCitations.ts";
+import {
+  collectAssistantCitations,
+  expandAssistantCitationsForProvider,
+} from "./assistantCitations.ts";
 import { graphemeCutIndex, trimCutPrefix } from "./String.ts";
 import { replaceThreadLinks, threadLinkCandidates, threadLinkLabelText } from "./threadLinks.ts";
 
@@ -470,12 +473,21 @@ function formatEnvelopeEntry(
   return `${open}>\n${escapeComposerContextPayloadText(body)}\n</${CONTEXT_ENTRY_TAG}>`;
 }
 
+/** Image references a person put in a comment's text: a citation's or a text comment's. */
+const commentImageReferences = (text: string) =>
+  collectComposerContextReferences(text).filter((occurrence) => occurrence.kind === "image");
+
 export function projectComposerContextForProvider(input: {
   text: string;
   records: ReadonlyArray<ComposerContextRecord>;
 }): string {
   const occurrences = collectComposerContextReferences(input.text);
-  if (occurrences.length === 0) return expandAssistantCitationsForProvider(input.text);
+  const citationImages = collectAssistantCitations(input.text).flatMap(({ citation }) =>
+    citation.comment === undefined ? [] : commentImageReferences(citation.comment),
+  );
+  if (occurrences.length === 0 && citationImages.length === 0) {
+    return expandAssistantCitationsForProvider(input.text);
+  }
   const recordsById = new Map<ComposerContextId, ComposerContextRecord | undefined>();
   for (const record of input.records) {
     recordsById.set(record.contextId, recordsById.has(record.contextId) ? undefined : record);
@@ -484,30 +496,44 @@ export function projectComposerContextForProvider(input: {
   const inline = codeRanges(input.text, true);
   const isExample = ({ contextId, start, end }: ComposerContextReferenceOccurrence) =>
     !recordsById.has(contextId) && inline.some((code) => code.start <= start && end <= code.end);
+  const marker = (occurrence: ComposerContextReferenceOccurrence) =>
+    formatComposerContextProviderMarker(
+      recordsById.get(occurrence.contextId)?.kind ?? occurrence.kind,
+      occurrence.label,
+      occurrence.contextId,
+    );
+  // Images referenced inside comments get markers there and entries after everything else.
+  const projectComment = (comment: string) =>
+    replaceComposerContextReferences(comment, (occurrence) =>
+      occurrence.kind === "image" ? marker(occurrence) : occurrence.source,
+    );
   const body = expandAssistantCitationsForProvider(
     replaceComposerContextReferences(input.text, (occurrence) =>
-      isExample(occurrence)
-        ? occurrence.source
-        : formatComposerContextProviderMarker(
-            recordsById.get(occurrence.contextId)?.kind ?? occurrence.kind,
-            occurrence.label,
-            occurrence.contextId,
-          ),
+      isExample(occurrence) ? occurrence.source : marker(occurrence),
     ),
+    projectComment,
   );
   const seen = new Set<ComposerContextId>();
   const entries: string[] = [];
-  for (const occurrence of occurrences) {
-    if (seen.has(occurrence.contextId) || isExample(occurrence)) continue;
+  const nested: ComposerContextReferenceOccurrence[] = [...citationImages];
+  const addEntry = (occurrence: ComposerContextReferenceOccurrence) => {
+    if (seen.has(occurrence.contextId)) return;
     seen.add(occurrence.contextId);
     const record = recordsById.get(occurrence.contextId);
-    const entry = formatEnvelopeEntry(
-      record?.kind ?? occurrence.kind,
-      occurrence.contextId,
-      record,
+    const known = record === undefined || "payload" in record ? undefined : record;
+    if (known?.kind === "review-comment") nested.push(...commentImageReferences(known.text));
+    entries.push(
+      formatEnvelopeEntry(
+        record?.kind ?? occurrence.kind,
+        occurrence.contextId,
+        known?.kind === "review-comment" ? { ...known, text: projectComment(known.text) } : record,
+      ),
     );
-    entries.push(entry);
+  };
+  for (const occurrence of occurrences) {
+    if (!isExample(occurrence)) addEntry(occurrence);
   }
+  for (const occurrence of nested) addEntry(occurrence);
   if (entries.length === 0) return body;
   return `${body}\n\n<${CONTEXT_ENVELOPE_TAG} version="1">\n${entries.join("\n")}\n</${CONTEXT_ENVELOPE_TAG}>`;
 }
