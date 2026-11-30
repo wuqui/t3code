@@ -660,9 +660,17 @@ export const AntigravityDriver: ProviderDriver<
                 executablePath: executable.executablePath,
                 environment: processEnvironment,
                 cwd: userHome,
+                projectIdPath: path.join(
+                  processEnvironment.GEMINI_HOME ?? path.join(userHome, ".gemini"),
+                  "antigravity-cli",
+                  "cache",
+                  "default_project_id.txt",
+                ),
               }),
             ),
             Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+            Effect.provideService(FileSystem.FileSystem, fileSystem),
+            Effect.provideService(Digest.Digest, digest),
             Effect.catch(() => Effect.undefined),
           )
         : undefined;

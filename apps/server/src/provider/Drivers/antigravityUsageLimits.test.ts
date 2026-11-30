@@ -1,6 +1,13 @@
 import { describe, expect, it } from "@effect/vitest";
 
-import { parseAntigravityUsageLimits } from "./antigravityUsageLimits.ts";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
+
+import { accountFingerprint, parseAntigravityUsageLimits } from "./antigravityUsageLimits.ts";
 
 const checkedAt = "2026-11-30T07:00:00.000Z";
 // `agy -p /usage --output-format json`, trimmed to the fields T3 reads plus some it ignores.
@@ -91,4 +98,25 @@ describe("parseAntigravityUsageLimits", () => {
       ),
     ).toBeUndefined();
   });
+});
+
+describe("accountFingerprint", () => {
+  it.effect("names one account the same on every machine, and nothing for an empty file", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const directory = yield* fileSystem.makeTempDirectoryScoped();
+      const write = (name: string, text: string) =>
+        fileSystem
+          .writeFileString(path.join(directory, name), text)
+          .pipe(Effect.as(path.join(directory, name)));
+      const anglmb = yield* accountFingerprint(yield* write("a", "project-1\n"));
+      const qmb = yield* accountFingerprint(yield* write("b", "project-1"));
+      const other = yield* accountFingerprint(yield* write("c", "project-2"));
+      expect(anglmb).toBe(qmb);
+      expect(anglmb).toMatch(/^[0-9a-f]{64}$/);
+      expect(other).not.toBe(anglmb);
+      expect(yield* accountFingerprint(yield* write("d", "  \n"))).toBeUndefined();
+    }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+  );
 });

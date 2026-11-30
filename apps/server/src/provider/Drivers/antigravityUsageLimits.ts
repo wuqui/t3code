@@ -4,8 +4,11 @@ import {
   spawnAndCollect,
 } from "@t3tools/provider-core/server/snapshotProbe";
 import { makeUnavailableUsageLimits } from "@t3tools/provider-core/server/usageLimits";
+import * as Digest from "effect/crypto/Digest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Hex from "effect/encoding/Hex";
+import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as ChildProcess from "effect/process/ChildProcess";
@@ -71,6 +74,23 @@ export function parseAntigravityUsageLimits(
 }
 
 /**
+ * Names the CLI's Google account by a hash of its default Cloud project, which the CLI caches per
+ * sign-in. Every machine signed in to the same account reads the same value, so their limits show
+ * as one account instead of one per machine.
+ */
+export const accountFingerprint = Effect.fn("antigravityAccountFingerprint")(function* (
+  projectIdPath: string,
+) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const digest = yield* Digest.Digest;
+  const projectId = (yield* fileSystem.readFileString(projectIdPath)).trim();
+  if (projectId === "") return undefined;
+  return yield* digest
+    .digest(Digest.sha256, new TextEncoder().encode(`antigravity-project\0${projectId}`))
+    .pipe(Effect.map(Hex.encode));
+});
+
+/**
  * Reads the limits with `agy -p /usage`, which answers without a model call. The print mode reads
  * the CLI's own Google sign-in, not a T3 profile's, so it shows that account's limits.
  */
@@ -79,6 +99,8 @@ export const readAntigravityUsageLimits = Effect.fn("readAntigravityUsageLimits"
     readonly executablePath: string;
     readonly environment: NodeJS.ProcessEnv;
     readonly cwd: string;
+    /** The CLI's cached default project, `~/.gemini/antigravity-cli/cache/default_project_id.txt`. */
+    readonly projectIdPath: string;
   }) {
     const checkedAt = DateTime.formatIso(yield* DateTime.now);
     const unavailable = makeUnavailableUsageLimits({ checkedAt, reason: "probeFailed" });
@@ -97,6 +119,11 @@ export const readAntigravityUsageLimits = Effect.fn("readAntigravityUsageLimits"
     ).pipe(Effect.timeoutOption("45 seconds"), Effect.option);
     const collected = Option.flatten(result);
     if (Option.isNone(collected) || collected.value.code !== 0) return unavailable;
-    return parseAntigravityUsageLimits(collected.value.stdout, checkedAt) ?? unavailable;
+    const limits = parseAntigravityUsageLimits(collected.value.stdout, checkedAt);
+    if (limits === undefined) return unavailable;
+    const fingerprint = yield* accountFingerprint(input.projectIdPath).pipe(
+      Effect.orElseSucceed(() => undefined),
+    );
+    return fingerprint === undefined ? limits : { ...limits, credentialFingerprint: fingerprint };
   },
 );
