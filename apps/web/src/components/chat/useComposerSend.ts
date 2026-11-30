@@ -120,6 +120,7 @@ import {
   loadBalancingSendWarning,
   multipleModelSendBlock,
   referencedThreadContexts,
+  sendQueuesBehindApproval,
 } from "./composerSend.logic";
 import { useMultipleModelSend } from "./useMultipleModelSend";
 import type { SideChatMessage } from "./useSideChat";
@@ -788,8 +789,10 @@ export function useComposerSend(input: ComposerSendInput) {
     const multipleModelSelections = sendCtx.multipleModelSelections;
     // A plain send waits behind an approval the person has not answered yet; only an explicit
     // steer ("Decline and send") declines it and redirects the agent.
-    const queuesBehindApproval =
-      dispatchMode === "auto" && sendCtx.shownPendingApprovalIds.length > 0;
+    const queuesBehindApproval = sendQueuesBehindApproval(
+      dispatchMode,
+      sendCtx.shownPendingApprovalIds.length,
+    );
     const sendDispatchMode: ComposerDispatchMode = queuesBehindApproval ? "queue" : dispatchMode;
     const approvalFeedbackTarget = queuesBehindApproval
       ? undefined

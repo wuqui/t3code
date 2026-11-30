@@ -121,3 +121,14 @@ export function approvalRedirectNotice(
   }
   return null;
 }
+
+/**
+ * A send while approvals are shown waits behind them. Only an explicit steer or restart ("Decline
+ * and send") declines them and redirects the agent.
+ */
+export function sendQueuesBehindApproval(
+  dispatchMode: "auto" | "queue" | "steer" | "restart",
+  shownApprovalCount: number,
+): boolean {
+  return shownApprovalCount > 0 && (dispatchMode === "auto" || dispatchMode === "queue");
+}

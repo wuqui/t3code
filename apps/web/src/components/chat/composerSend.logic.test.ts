@@ -3,7 +3,11 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { describe, expect, it } from "vite-plus/test";
 import type { ComposerThreadDraftState } from "../../composerDraftStore";
 import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
-import { composerDraftContentChanged, multipleModelSendBlock } from "./composerSend.logic";
+import {
+  composerDraftContentChanged,
+  multipleModelSendBlock,
+  sendQueuesBehindApproval,
+} from "./composerSend.logic";
 
 const local = EnvironmentId.make("local");
 const localThread = threadContextRecord(scopeThreadRef(local, ThreadId.make("a")), "Local");
@@ -94,5 +98,16 @@ describe("multipleModelSendBlock", () => {
     { selectionCount: 0 },
   ])("needs a new Git thread with a branch and models (%o)", (override) => {
     expect(multipleModelSendBlock({ ...ready, ...override })).toBe("needs-new-git-thread");
+  });
+});
+
+describe("sendQueuesBehindApproval", () => {
+  it("queues every send but an explicit steer while approvals are shown", () => {
+    expect(sendQueuesBehindApproval("auto", 1)).toBe(true);
+    // The composer sends "queue" itself while an approval waits; it must not decline it.
+    expect(sendQueuesBehindApproval("queue", 1)).toBe(true);
+    expect(sendQueuesBehindApproval("steer", 1)).toBe(false);
+    expect(sendQueuesBehindApproval("restart", 1)).toBe(false);
+    expect(sendQueuesBehindApproval("queue", 0)).toBe(false);
   });
 });
