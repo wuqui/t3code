@@ -112,38 +112,40 @@ const writesThread = <P extends { readonly threadId?: ThreadId | undefined }, A,
 ) => McpToolAccess.writesThreads((params: P) => [params.threadId], handle);
 
 export const layer = McpToolAccess.toLayer(ThreadToolkit, {
-  run_scheduled_task_now: McpToolAccess.writesEnvironment((input) =>
-    Effect.gen(function* () {
-      const scheduler = yield* ScheduledTasks.ScheduledTaskService;
-      const { tasks } = yield* scheduler.list().pipe(Effect.mapError(unavailable));
-      if (!tasks.some((task) => task.id === input.taskId))
-        return yield* new OrchestratorMcpFailure({
-          code: "invalid_request",
-          message: "The scheduled task was not found.",
-        });
-      const { task, threadId } = yield* scheduler
-        .runNow({ id: input.taskId })
-        .pipe(
-          Effect.mapError(
-            (error) =>
-              new OrchestratorMcpFailure({ code: "orchestration_error", message: error.message }),
-          ),
-        );
-      const scope = yield* McpInvocationContext.McpInvocationContext;
-      return {
-        taskId: task.id,
-        threadId,
-        ...(threadId === null
-          ? {}
-          : {
-              link: McpInvocationContext.threadLinkFor(scope, threadId),
-            }),
-        lastRunStatus: task.lastRunStatus,
-        lastRunError: task.lastRunError,
-        runCount: task.runCount,
-        nextRunAt: task.nextRunAt,
-      };
-    }),
+  run_scheduled_task_now: McpToolAccess.writesEnvironment(
+    (input) =>
+      Effect.gen(function* () {
+        const scheduler = yield* ScheduledTasks.ScheduledTaskService;
+        const { tasks } = yield* scheduler.list().pipe(Effect.mapError(unavailable));
+        if (!tasks.some((task) => task.id === input.taskId))
+          return yield* new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message: "The scheduled task was not found.",
+          });
+        const { task, threadId } = yield* scheduler
+          .runNow({ id: input.taskId })
+          .pipe(
+            Effect.mapError(
+              (error) =>
+                new OrchestratorMcpFailure({ code: "orchestration_error", message: error.message }),
+            ),
+          );
+        const scope = yield* McpInvocationContext.McpInvocationContext;
+        return {
+          taskId: task.id,
+          threadId,
+          ...(threadId === null
+            ? {}
+            : {
+                link: McpInvocationContext.threadLinkFor(scope, threadId),
+              }),
+          lastRunStatus: task.lastRunStatus,
+          lastRunError: task.lastRunError,
+          runCount: task.runCount,
+          nextRunAt: task.nextRunAt,
+        };
+      }),
+    { approvable: "run_scheduled_task_now" },
   ),
   t3_thread_search: McpToolAccess.reads((input) =>
     Effect.gen(function* () {

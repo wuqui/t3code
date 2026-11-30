@@ -21,6 +21,7 @@ import {
   type OrchestrationV2WebSearchResult,
   type ProviderApprovalDecision,
   type ProviderApprovalOption,
+  type ProviderApprovalPushHooks,
   type ProviderInstanceId,
   type ProviderInteractionMode,
   type ProviderDriverKind,
@@ -438,6 +439,21 @@ export function acpPerTurnPromptUsage(
   };
 }
 
+/** What an approval card shows, from an agent's permission request or T3 Code's own request. */
+interface T3ApprovalCard {
+  readonly nativeRequestId: string;
+  readonly requestKind: ProviderRequestKind;
+  readonly prompt?: string;
+  readonly options?: ReadonlyArray<ProviderApprovalOption>;
+  readonly pushHooks?: ProviderApprovalPushHooks;
+}
+
+/** T3 Code's own requests approve one call; nothing about them is remembered. */
+const T3_APPROVAL_OPTIONS: ReadonlyArray<ProviderApprovalOption> = [
+  { decision: "decline", label: "Decline" },
+  { decision: "accept", label: "Approve" },
+];
+
 interface AcpPromptOutcomeFailure {
   readonly failure: OrchestrationV2ProviderFailure;
   readonly threadDisposition: "reusable" | "broken";
@@ -602,6 +618,11 @@ export interface AcpAdapterV2Flavor {
   readonly approvalOptions?: (
     request: EffectAcpSchema.RequestPermissionRequest,
   ) => ReadonlyArray<ProviderApprovalOption>;
+  /**
+   * The agent hands MCP servers' form elicitations to T3, so T3 Code's own requests show as
+   * approval cards here and only the person's answer approves one.
+   */
+  readonly showsT3ApprovalRequests?: boolean;
   /**
    * The key an "acceptForSession" answer is remembered under, for agents that offer no
    * `allow_always`; later requests with that key are allowed until the session ends. Undefined
@@ -2570,6 +2591,9 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
   const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
   yield* mcpSessions.recoversToolResultImages(options.instanceId);
   const { flavor, selfInvocation: self } = options;
+  if (flavor.showsT3ApprovalRequests) {
+    yield* mcpSessions.showsApprovalRequests(options.instanceId);
+  }
   const callLauncher = yield* writeAcpMcpCallLauncher(host.paths.stateDir);
   const resolveExecutable = yield* SpawnExecutableResolution;
   const hostPlatform = yield* HostProcess.Platform;
@@ -7590,14 +7614,25 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
 
         const beginApprovalRequest = Effect.fnUntraced(function* (
           context: ActiveAcpTurn,
-          params: EffectAcpSchema.RequestPermissionRequest,
+          params: EffectAcpSchema.RequestPermissionRequest | T3ApprovalCard,
           generation: number,
           transportRequestId: string,
         ) {
           yield* closeTextStreams(context);
-          const parsed = parsePermissionRequest(params);
-          const approvalOptions = flavor.approvalOptions?.(params);
-          const nativeRequestId = params.toolCall.toolCallId;
+          const card: T3ApprovalCard =
+            "toolCall" in params
+              ? (() => {
+                  const parsed = parsePermissionRequest(params);
+                  const approvalOptions = flavor.approvalOptions?.(params);
+                  return {
+                    nativeRequestId: params.toolCall.toolCallId,
+                    requestKind: providerRequestKind(parsed.kind),
+                    ...(parsed.detail === undefined ? {} : { prompt: parsed.detail }),
+                    ...(approvalOptions === undefined ? {} : { options: approvalOptions }),
+                  };
+                })()
+              : params;
+          const { nativeRequestId, requestKind } = card;
           const requestId = yield* idAllocator.allocate.runtimeRequest({
             driver,
             providerTurnId: context.providerTurnId,
@@ -7615,7 +7650,6 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           );
           const now = yield* DateTime.now;
           const nodeId = idAllocator.derive.approvalNode({ requestId });
-          const requestKind = providerRequestKind(parsed.kind);
           const nativeItemRef = { driver, nativeId: nativeRequestId, strength: "weak" as const };
           const ordinal = yield* resolveItemOrdinal(
             context,
@@ -7670,8 +7704,9 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             type: "approval_request",
             requestId,
             requestKind,
-            ...(parsed.detail === undefined ? {} : { prompt: parsed.detail }),
-            ...(approvalOptions === undefined ? {} : { options: approvalOptions }),
+            ...(card.prompt === undefined ? {} : { prompt: card.prompt }),
+            ...(card.options === undefined ? {} : { options: card.options }),
+            ...(card.pushHooks === undefined ? {} : { pushHooks: card.pushHooks }),
           };
           yield* Ref.update(pendingRuntimeRequests, (current) => {
             const updated = new Map(current);
@@ -7711,6 +7746,61 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             requestId,
             transportRequestId,
           } as const;
+        });
+
+        /**
+         * T3 Code's own request, passed on by the agent as an MCP elicitation, becomes an approval
+         * card. The person's answer is left with the request before the agent gets its reply.
+         * Undefined: the elicitation is not one of T3 Code's requests.
+         */
+        const answerT3ApprovalRequest = Effect.fnUntraced(function* (
+          message: string,
+          generation: number,
+          transportRequestId: string,
+        ) {
+          const admitted = yield* runRuntimeCallbackAtGeneration(
+            generation,
+            Effect.gen(function* () {
+              const context = yield* Ref.get(activeTurn);
+              if (context === null) return undefined;
+              const own = yield* mcpSessions.findApprovalRequest(context.input.threadId, message);
+              if (own === undefined) return undefined;
+              const pending = yield* beginApprovalRequest(
+                context,
+                {
+                  nativeRequestId: `mcp-elicitation:${transportRequestId}`,
+                  requestKind: "mcp-elicitation",
+                  prompt: message,
+                  options: T3_APPROVAL_OPTIONS,
+                  ...(own.pushHooks === undefined ? {} : { pushHooks: own.pushHooks }),
+                },
+                generation,
+                transportRequestId,
+              );
+              return { threadId: context.input.threadId, pending };
+            }),
+          );
+          if (Option.isNone(admitted)) return yield* Effect.never;
+          if (admitted.value === undefined) return undefined;
+          const { threadId, pending } = admitted.value;
+          const decision = yield* Deferred.await(pending.decision).pipe(
+            Effect.ensuring(
+              runRuntimeCallbackAtGeneration(
+                generation,
+                Ref.update(pendingRuntimeRequests, (current) => {
+                  const updated = new Map(current);
+                  updated.delete(String(pending.requestId));
+                  return updated;
+                }),
+              ).pipe(Effect.asVoid),
+            ),
+          );
+          const approved = decision === "accept" || decision === "acceptForSession";
+          yield* mcpSessions.answerApprovalRequests(threadId, message, approved);
+          yield* acknowledgeNativeResponse(generation, pending.transportRequestId);
+          return approved
+            ? ({ action: "accept", content: {} } as const)
+            : ({ action: decision === "cancel" ? "cancel" : "decline" } as const);
         });
 
         const beginUserInputRequest = Effect.fnUntraced(function* (
@@ -8790,6 +8880,22 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           yield* targetRuntime.handleElicitation((params, requestContext) =>
             Effect.gen(function* () {
               const transportRequestId = requestContext.requestId;
+              if (flavor.showsT3ApprovalRequests && params.mode === "form") {
+                const own = yield* answerT3ApprovalRequest(
+                  params.message,
+                  handlerGeneration,
+                  transportRequestId,
+                ).pipe(
+                  Effect.mapError(
+                    (cause) =>
+                      new EffectAcpErrors.AcpTransportError({
+                        detail: "Failed to show T3 Code's approval request",
+                        cause,
+                      }),
+                  ),
+                );
+                if (own !== undefined) return own;
+              }
               if (
                 params.mode === "form" &&
                 (unknownRecord(params._meta)?.codex_approval_kind === "mcp_tool_call" ||
