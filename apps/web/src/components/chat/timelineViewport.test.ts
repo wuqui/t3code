@@ -5,6 +5,7 @@ import {
   initialTimelineFollow,
   navigationReleasesFollow,
   nextListOpening,
+  sendFollowsToEnd,
   transitionTimelineFollow,
   type TimelineFollow,
   type TimelineListOpening,
@@ -99,5 +100,14 @@ describe("navigationReleasesFollow", () => {
       navigationReleasesFollow({ source: "command", releasesFollow: false }, viewport(true, true)),
     ).toBe(false);
     expect(navigationReleasesFollow({ source: "scroll" }, viewport(false, false))).toBe(true);
+  });
+});
+
+describe("sendFollowsToEnd", () => {
+  it("follows a send only for someone at the end", () => {
+    expect(sendFollowsToEnd(FOLLOWING)).toBe(true);
+    expect(sendFollowsToEnd({ mode: "released", atEnd: true })).toBe(true);
+    // Reading further up: the send leaves the position alone.
+    expect(sendFollowsToEnd({ mode: "released", atEnd: false })).toBe(false);
   });
 });

@@ -22,6 +22,7 @@ import {
   FOLLOWING,
   initialTimelineFollow,
   navigationReleasesFollow,
+  sendFollowsToEnd,
   transitionTimelineFollow,
   type TimelineFollow,
   type TimelineFollowEvent,
@@ -524,6 +525,7 @@ export function useTimelineFollow(input: TimelineFollowInput) {
 
   /** Arms the anchor for a message the user just sent, before its run exists. */
   const anchorNewTurn = (threadKey: string, messageId: MessageId) => {
+    if (!sendFollowsToEnd(readFollow())) return;
     followStore.dispatch(visit, { type: "followEnd" });
     visitScroll().showScrollDebouncer.cancel();
     setShowScrollToBottom(false);
