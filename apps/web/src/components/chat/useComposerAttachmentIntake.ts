@@ -129,6 +129,8 @@ export function useComposerAttachmentIntake(input: {
       readonly source?: ChatFileAttachment["source"];
       readonly selection?: { start: number; end: number };
       readonly skipImageInlineChip?: boolean;
+      /** Gets the images that made it into the draft, as when a comment links to them. */
+      readonly onStoredImages?: (images: ReadonlyArray<ComposerImageAttachment>) => void;
     },
   ): Promise<boolean> => {
     if (!activeThreadId || files.length === 0 || isRevertingCheckpointRef.current) return false;
@@ -367,6 +369,7 @@ export function useComposerAttachmentIntake(input: {
     if (questionAttachmentTarget && !movedThread)
       changeQuestionAttachmentPreparation(questionAttachmentTarget, -stillPreparingIds.size);
     const storedImages = nextImages.filter((image) => storedImageIds.has(image.id));
+    if (storedImages.length > 0 && !movedThread) options?.onStoredImages?.(storedImages);
     // The draft may be gone by now; revoking a URL the store already revoked is harmless.
     for (const image of nextImages) {
       if (!storedImageIds.has(image.id)) URL.revokeObjectURL(image.previewUrl);

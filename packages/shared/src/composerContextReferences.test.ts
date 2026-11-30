@@ -717,3 +717,83 @@ describe("threadLinkContextReferences", () => {
     expect(pasted).toEqual({ text, records: [] });
   });
 });
+
+describe("images pasted into comments", () => {
+  const shot: ComposerContextRecord = {
+    version: 1,
+    contextId: ctx("image_shot"),
+    kind: "image",
+    label: "shot.png",
+    attachmentId: "att_shot",
+    name: "shot.png",
+    mimeType: "image/png",
+    sizeBytes: 10,
+  };
+  const shotReference = "![shot.png](t3-context://v1/image/image_shot)";
+
+  it("projects an image in a citation's comment and lists its attachment", () => {
+    const citation = serializeAssistantCitation({
+      version: 1,
+      environmentId: EnvironmentId.make("env"),
+      threadId: ThreadId.make("thread"),
+      messageId: MessageId.make("message"),
+      text: "The button is aligned",
+      comment: `Not here: ${shotReference}`,
+      start: 0,
+      end: 21,
+      prefix: "",
+      suffix: "",
+    });
+    const projected = projectComposerContextForProvider({
+      text: `See ${citation}`,
+      records: [shot],
+    });
+    expect(projected).toContain('"comment": "Not here: [Image: shot.png; ref=image_shot]"');
+    expect(projected).not.toContain("t3-context://");
+    expect(projected).toContain('<context kind="image" id="image_shot">');
+    expect(projected).toContain("attachmentId: att_shot");
+  });
+
+  it("projects an image in a text comment once, even when the message names it too", () => {
+    const projected = projectComposerContextForProvider({
+      text: `[Comment](t3-context://v1/review-comment/ctx_r) ${shotReference}`,
+      records: [
+        {
+          version: 1,
+          contextId: ctx("ctx_r"),
+          kind: "review-comment",
+          label: "Comment",
+          sectionId: "file:src/app.ts",
+          sectionTitle: "src/app.ts",
+          filePath: "src/app.ts",
+          startIndex: 1,
+          endIndex: 2,
+          rangeLabel: "2 to 3",
+          text: `Looks like ${shotReference}`,
+          diff: "",
+        },
+        shot,
+      ],
+    });
+    expect(projected).toContain("comment:\n  Looks like [Image: shot.png; ref=image_shot]");
+    expect(projected.match(/<context kind="image"/g)).toHaveLength(1);
+  });
+
+  it("leaves other references in a comment as written", () => {
+    const citation = serializeAssistantCitation({
+      version: 1,
+      environmentId: EnvironmentId.make("env"),
+      threadId: ThreadId.make("thread"),
+      messageId: MessageId.make("message"),
+      text: "Quoted",
+      comment: "[log](t3-context://v1/terminal/ctx_t)",
+      start: 0,
+      end: 6,
+      prefix: "",
+      suffix: "",
+    });
+    const projected = projectComposerContextForProvider({ text: citation, records: [] });
+    expect(projected).toContain("[log](t3-context://v1/terminal/ctx_t)");
+    expect(projected).not.toContain("<context ");
+  });
+});

@@ -8,6 +8,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "re
 import { createPortal } from "react-dom";
 import { Button } from "~/components/ui/button";
 import { Textarea } from "~/components/ui/textarea";
+import { commentImagePasteHandler } from "~/components/chat/commentImageIntake";
 import { useThreadMentionCompletion } from "~/components/chat/ThreadMentionCompletion";
 import {
   isSelectionRectVisible,
@@ -95,6 +96,7 @@ export function SelectionCommentPopover<Q extends { readonly text: string }>(pro
             placeholder={gt("Comment for the agent (optional)")}
             aria-label={gt("Comment on the selected text")}
             onChange={(event) => setComment(event.target.value)}
+            onPaste={commentImagePasteHandler(setComment)}
             onKeyDown={(event) => {
               if (threadMention.onKeyDown(event)) return;
               if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {

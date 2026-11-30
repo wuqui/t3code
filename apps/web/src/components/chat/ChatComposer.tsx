@@ -2,6 +2,7 @@ import { copySnapshot } from "./copySnapshot";
 import { VoiceInputSetup } from "./VoiceInputSetup";
 import { useComposerTypingGuard } from "./useComposerTypingGuard";
 import { insertAttachmentReferencesForDraft } from "./composerAttachmentReferences";
+import { registerCommentImageIntake } from "./commentImageIntake";
 import type { ComposerAttachmentInsertion } from "../composerAttachmentInsertion";
 import { DESKTOP_PASTE_AS_TEXT_EVENT } from "../../lib/desktopPasteAsText";
 import { BackgroundThreadContext, HiddenThreadContext } from "./backgroundThread";
@@ -3255,6 +3256,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   });
 
   const attachDroppedThreadFile = useEffectEvent((file: File) => addComposerAttachments([file]));
+  const attachCommentImagesToDraft = useEffectEvent(
+    (files: File[]) =>
+      new Promise<ReadonlyArray<ComposerImageAttachment>>((resolve) => {
+        void addComposerAttachments(files, {
+          skipImageInlineChip: true,
+          onStoredImages: resolve,
+        }).finally(() => resolve([]));
+      }),
+  );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Comment editors outside the composer hand it pasted images through this registry.
+  useEffect(() => registerCommentImageIntake(attachCommentImagesToDraft), []);
   const importDroppedThread = useEffectEvent(
     async (ref: ScopedThreadRef, isActive: () => boolean) => {
       const targetKey = attachmentTargetKey;
