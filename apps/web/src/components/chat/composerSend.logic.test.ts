@@ -7,6 +7,7 @@ import {
   composerDraftContentChanged,
   environmentsReadingEveryThread,
   multipleModelSendBlock,
+  sendQueuesBehindApproval,
 } from "./composerSend.logic";
 
 const local = EnvironmentId.make("local");
@@ -124,5 +125,16 @@ describe("environmentsReadingEveryThread", () => {
     expect(readers([localThread, remoteThread], local, [remote])).toEqual([local]);
     expect(readers([localThread, remoteThread], local, [])).toEqual([]);
     expect(readers([localThread, remoteThread], remote, [])).toEqual([]);
+  });
+});
+
+describe("sendQueuesBehindApproval", () => {
+  it("queues every send but an explicit steer while approvals are shown", () => {
+    expect(sendQueuesBehindApproval("auto", 1)).toBe(true);
+    // The composer sends "queue" itself while an approval waits; it must not decline it.
+    expect(sendQueuesBehindApproval("queue", 1)).toBe(true);
+    expect(sendQueuesBehindApproval("steer", 1)).toBe(false);
+    expect(sendQueuesBehindApproval("restart", 1)).toBe(false);
+    expect(sendQueuesBehindApproval("queue", 0)).toBe(false);
   });
 });
