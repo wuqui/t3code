@@ -7,6 +7,7 @@ import { VoiceInputSetup } from "./VoiceInputSetup";
 import { useComposerTypingGuard } from "./useComposerTypingGuard";
 import { insertAttachmentReferencesForDraft } from "./composerAttachmentReferences";
 import type { ComposerAttachmentInsertion } from "@t3tools/client-runtime/composer-editor/attachment-insertion";
+import { registerCommentImageIntake } from "./commentImageIntake";
 import { DESKTOP_PASTE_AS_TEXT_EVENT } from "../../lib/desktopPasteAsText";
 import { useOwnerWindow } from "../../lib/ownerWindow";
 import { isPreviewFocused } from "../../lib/previewFocus";
@@ -4426,6 +4427,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const attachDroppedThreadFile = useEffectEvent(
     async (file: File) => (await stageComposerAttachments([file])).staged > 0,
   );
+  const attachCommentImagesToDraft = useEffectEvent(
+    (files: File[]) =>
+      new Promise<ReadonlyArray<ComposerImageAttachment>>((resolve) => {
+        void addComposerAttachments(files, {
+          skipImageInlineChip: true,
+          onStoredImages: resolve,
+        }).finally(() => resolve([]));
+      }),
+  );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Comment editors outside the composer hand it pasted images through this registry.
+  useEffect(() => registerCommentImageIntake(attachCommentImagesToDraft), []);
   const importDroppedThread = useEffectEvent(
     async (ref: ScopedThreadRef, isActive: () => boolean) => {
       const targetKey = attachmentTargetKey;

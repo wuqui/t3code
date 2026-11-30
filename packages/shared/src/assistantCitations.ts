@@ -145,7 +145,11 @@ export function assistantCitationsToPlainText(prompt: string): string {
   });
 }
 
-export function expandAssistantCitationsForProvider(prompt: string): string {
+/** `projectComment` rewrites each citation's comment for the provider, as references in it. */
+export function expandAssistantCitationsForProvider(
+  prompt: string,
+  projectComment?: (comment: string) => string,
+): string {
   const matches = collectAssistantCitations(prompt);
   if (matches.length === 0) return prompt;
   const citations: { id: string; citation: AssistantCitation }[] = [];
@@ -157,7 +161,14 @@ export function expandAssistantCitationsForProvider(prompt: string): string {
     if (!id) {
       id = `assistant-quote-${citations.length + 1}`;
       idsBySource.set(match.source, id);
-      citations.push({ id, citation: match.citation });
+      const { comment } = match.citation;
+      citations.push({
+        id,
+        citation:
+          comment === undefined || projectComment === undefined
+            ? match.citation
+            : { ...match.citation, comment: projectComment(comment) },
+      });
     }
     text += `${prompt.slice(cursor, match.start)}[${id}]`;
     cursor = match.end;

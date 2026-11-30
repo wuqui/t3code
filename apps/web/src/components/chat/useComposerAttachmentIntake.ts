@@ -188,6 +188,8 @@ export function useComposerAttachmentIntake(input: {
       readonly focus?: boolean;
       /** Opened by a caller whose own preparation (a recording, a file read) came first. */
       readonly addition?: AttachmentAddition;
+      /** Gets the images that made it into the draft, as when a comment links to them. */
+      readonly onStoredImages?: (images: ReadonlyArray<ComposerImageAttachment>) => void;
     },
   ): Promise<{ readonly inserted: boolean; readonly staged: number }> => {
     const notStaged = { inserted: false, staged: 0 };
@@ -601,6 +603,7 @@ export function useComposerAttachmentIntake(input: {
       changeQuestionAttachmentPreparation(questionAttachmentTarget, -stillPreparingIds.size);
     const storedImages = nextImages.filter((image) => storedImageIds.has(image.id));
     stagedCount += storedImages.length;
+    if (storedImages.length > 0 && !movedThread) options?.onStoredImages?.(storedImages);
     // The draft may be gone by now; revoking a URL the store already revoked is harmless.
     for (const image of nextImages) {
       if (!storedImageIds.has(image.id)) URL.revokeObjectURL(image.previewUrl);
