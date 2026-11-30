@@ -4,7 +4,7 @@ import {
 } from "@t3tools/client-runtime/composerThreadItems";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
-import { useGT, useMessages } from "gt-react";
+import { msg, useGT, useMessages } from "gt-react";
 import { MessagesSquareIcon } from "lucide-react";
 import { useId, useState, type KeyboardEvent, type RefObject } from "react";
 import { flushSync } from "react-dom";
@@ -105,6 +105,8 @@ export function useThreadMentionCompletion(input: {
       : 0;
   const active = open ? items[activeIndex] : undefined;
   const optionId = (item: ComposerThreadItem) => `${listId}-${item.id}`;
+  // Every entry is a thread, so only a machine or a side chat is worth saying.
+  const plainThread = messages(msg("Thread", { $context: "noun, search result type" }));
 
   const syncCaret = (target: HTMLTextAreaElement) => {
     setCaret(target.selectionStart === target.selectionEnd ? target.selectionStart : null);
@@ -179,7 +181,7 @@ export function useThreadMentionCompletion(input: {
         side="bottom"
         align="start"
         padding="compact"
-        width="sm"
+        width="lg"
         initialFocus={false}
         finalFocus={false}
         {...{ [SELECTION_ACTION_PART_ATTRIBUTE]: "" }}
@@ -205,9 +207,11 @@ export function useThreadMentionCompletion(input: {
               >
                 <MessagesSquareIcon aria-hidden="true" className="size-4 shrink-0 opacity-70" />
                 <span className="min-w-0 truncate font-medium">{item.label}</span>
-                <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-                  {item.description}
-                </span>
+                {item.description === plainThread ? null : (
+                  <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+                    {item.description}
+                  </span>
+                )}
               </div>
             ))}
           </div>
