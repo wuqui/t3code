@@ -1051,10 +1051,16 @@ const make = Effect.gen(function* () {
       startsNewTurn && (input.mode === "steer" || input.mode === "restart") ? "queue" : input.mode;
     const target =
       mode === "queue"
-        ? { ...(yield* getProjectThreadRecords(input, [])), runs: [], providerTurns: [] }
-        : yield* getProjectThreadRecords(input, ["runs", "providerTurns"], {
+        ? {
+            ...(yield* getProjectThreadRecords(input, [])),
+            runs: [],
+            providerTurns: [],
+            runtimeRequests: [],
+          }
+        : yield* getProjectThreadRecords(input, ["runs", "providerTurns", "runtimeRequests"], {
             runStatuses: ["running"],
             runningProviderTurnsOnly: true,
+            runtimeRequestStatuses: ["pending"],
           });
     if (target.thread.archivedAt !== null) {
       return yield* new ThreadManagementThreadArchivedError({
@@ -1081,11 +1087,23 @@ const make = Effect.gen(function* () {
     // dispatch do the same under the thread lock when the turn ends after this check.
     const deliveryIntent = mode === "steer" && steerableRun === undefined ? "auto" : mode;
 
+    // Steering answers a pending approval or question with a decline. A person typing means that;
+    // an automatic send does not, so it waits behind the turn instead.
+    const waitsOnPerson =
+      mode === "auto" &&
+      steerableRun !== undefined &&
+      target.runtimeRequests.some(
+        (request) => request.status === "pending" && request.responseCapability.type === "live",
+      );
     let dispatchMode: Extract<
       OrchestrationV2Command,
       { readonly type: "message.dispatch" }
     >["dispatchMode"];
-    if (!startsNewTurn && (explicitSteer || mode === "auto") && steerableRun !== undefined) {
+    if (
+      !startsNewTurn &&
+      (explicitSteer || (mode === "auto" && !waitsOnPerson)) &&
+      steerableRun !== undefined
+    ) {
       dispatchMode = {
         type: mode === "restart" ? "restart_active" : "steer_active",
         targetRunId: steerableRun.id,
@@ -1093,7 +1111,7 @@ const make = Effect.gen(function* () {
     } else {
       dispatchMode = {
         type:
-          mode === "queue" || (startsNewTurn && steerableRun !== undefined)
+          mode === "queue" || ((startsNewTurn || mode === "auto") && steerableRun !== undefined)
             ? "queue_after_active"
             : "start_immediately",
       };
@@ -1141,7 +1159,10 @@ const make = Effect.gen(function* () {
       ...(input.freshContext ? { freshContext: true } : {}),
       ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
       dispatchMode,
-      ...(deliveryIntent === "auto" || deliveryIntent === "steer" ? { deliveryIntent } : {}),
+      // With the intent, dispatch would decide anew and steer the turn that waits on a person.
+      ...(!waitsOnPerson && (deliveryIntent === "auto" || deliveryIntent === "steer")
+        ? { deliveryIntent }
+        : {}),
       ...(mode === "queue" ? { explicitQueue: true as const } : {}),
       createdBy: input.createdBy,
       creationSource: input.creationSource,

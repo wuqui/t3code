@@ -12,6 +12,7 @@ import {
   ProviderThreadId,
   ProviderTurnId,
   RunId,
+  RuntimeRequestId,
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
@@ -384,6 +385,92 @@ it.effect.each([
       }
     }
   }).pipe(Effect.provide(layer));
+});
+
+it.effect("an automatic send waits behind a turn that waits on a person, else steers it", () => {
+  const projectId = ProjectId.make("project:auto-pending");
+  return Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const eventSink = yield* EventSink.EventSinkV2;
+    const threads = yield* ThreadManagementService.ThreadManagementService;
+    const sessionId = ProviderSessionId.make("session:auto-pending");
+
+    const deliver = Effect.fn(function* (threadId: ThreadId, pending: boolean) {
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        commandId: CommandId.make(`${threadId}:create`),
+        threadId,
+        projectId,
+        title: "Automatic send",
+        modelSelection,
+        runtimeMode: "approval-required",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: null,
+        createdBy: "user",
+        creationSource: "web",
+      });
+      const { run, now } = yield* startRunningTurn(threadId);
+      const event = { threadId, runId: run.id, occurredAt: now };
+      const providerThreadId = run.providerThreadId ?? ProviderThreadId.make(`${threadId}:pt`);
+      const providerSession = makeProviderSession(sessionId, now, { status: "running" });
+      yield* eventSink.write({
+        events: [
+          {
+            ...event,
+            id: EventId.make(`${threadId}:session`),
+            type: "provider-session.attached",
+            payload: providerSession,
+          },
+          providerThreadUpdatedEvent(
+            `${threadId}:provider-thread`,
+            makeProviderThread(threadId, providerThreadId, now, {
+              providerSessionId: sessionId,
+              status: "active",
+            }),
+          ),
+          {
+            ...event,
+            id: EventId.make(`${threadId}:run-bound`),
+            type: "run.updated",
+            payload: { ...run, providerThreadId },
+          },
+          {
+            ...event,
+            id: EventId.make(`${threadId}:request`),
+            type: "runtime-request.updated",
+            payload: {
+              id: RuntimeRequestId.make(`${threadId}:request`),
+              nodeId: run.rootNodeId!,
+              providerTurnId: null,
+              nativeRequestRef: null,
+              kind: "command",
+              status: pending ? "pending" : "resolved",
+              responseCapability: { type: "live", providerSessionId: sessionId },
+              createdAt: now,
+              resolvedAt: pending ? null : now,
+            },
+          },
+        ],
+      });
+      return (yield* threads.sendToThread({
+        projectId,
+        threadId,
+        commandId: CommandId.make(`${threadId}:send`),
+        messageId: MessageId.make(`${threadId}:send`),
+        text: "Done over there.",
+        attachments: [],
+        mode: "auto",
+        createdBy: "agent",
+        creationSource: "mcp",
+      })).delivery;
+    });
+
+    // Steering reaches for the provider session, and none runs here.
+    const steered = yield* Effect.flip(deliver(ThreadId.make("thread:auto-free"), false));
+    expect(String((steered as { cause?: unknown }).cause)).toContain("is not active");
+    expect(yield* deliver(ThreadId.make("thread:auto-pending"), true)).toBe("queued");
+  }).pipe(Effect.provide(makeLayer()));
 });
 
 it.effect("sendToThread steer starts one turn when no turn is running", () => {
