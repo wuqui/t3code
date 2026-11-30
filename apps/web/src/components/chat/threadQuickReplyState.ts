@@ -1,0 +1,14 @@
+import type { ScopedThreadRef } from "@t3tools/contracts";
+import { Atom } from "effect/reactivity";
+
+import { appAtomRegistry } from "~/rpc/atomRegistry";
+
+/** The thread a quick reply goes to, when its dialog is open. */
+export const threadQuickReplyAtom = Atom.make<ScopedThreadRef | null>(null).pipe(
+  Atom.keepAlive,
+  Atom.withLabel("thread-quick-reply:target"),
+);
+
+export function openThreadQuickReply(threadRef: ScopedThreadRef): void {
+  appAtomRegistry.set(threadQuickReplyAtom, threadRef);
+}

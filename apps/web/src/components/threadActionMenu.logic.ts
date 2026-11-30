@@ -6,6 +6,7 @@ import { m, type MessageResolver } from "../i18n/messages";
 
 export type ThreadActionMenuId =
   | "find"
+  | "reply"
   | "new-thread-on-branch"
   | "filter-by-project"
   | "turn-into-project"
@@ -176,6 +177,7 @@ export function buildThreadActionMenuItems(
     ...(state.canFind
       ? [{ id: "find" as const, label: resolve(msg("Find in thread")), icon: "text-search" }]
       : []),
+    { id: "reply" as const, label: resolve(msg("Reply…")), icon: "message-square" },
     ...(state.branch
       ? [
           {

@@ -39,6 +39,7 @@ describe("buildThreadActionMenuItems", () => {
       });
       const expected = reversed
         ? [
+            "reply",
             "unpin",
             "unsettle",
             "unsnooze",
@@ -49,6 +50,7 @@ describe("buildThreadActionMenuItems", () => {
             "delete",
           ]
         : [
+            "reply",
             "pin",
             "settle",
             "snooze",

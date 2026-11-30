@@ -2839,6 +2839,7 @@
   "bd86c9f5e546d3d9": "Rama",
   "3f0d3c192663b1fe": "Descartar borrador",
   "0d8761c57796fb94": "Buscar en el hilo",
+  "8efc28333be940bf": "Reply…",
   "182ddc0acf67e55e": "Nuevo hilo en {branch}",
   "47d5db2958bd01c9": "Desfijar hilo",
   "f51626441b9dfc39": "Fijar hilo",
@@ -4397,6 +4398,19 @@
   "2a61b633ec5035a5": "Aún no hay agentes",
   "16cc642d15373485": "Link a thread",
   "d34dce937c4ba5b9": "No matching threads.",
+  "d7acc04760cd3ab7": "Failed to send the reply.",
+  "16c7399e366bb4fa": "Reply",
+  "14a248ef60434648": "Your reply",
+  "5a69b40c93628d09": "Send",
+  "6142513af29e8f3f": [
+    "Reply to ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "f476854eb87508ea": "Sent as your message. It waits until the thread's current turn ends.",
   "c206140543c3ed2a": "Iniciando",
   "9c7fbfd113775555": "En ejecución",
   "2761dfae1e729195": "En cola",

@@ -2840,6 +2840,7 @@
   "bd86c9f5e546d3d9": "Branch",
   "3f0d3c192663b1fe": "Entwurf verwerfen",
   "0d8761c57796fb94": "Im Thread suchen",
+  "8efc28333be940bf": "Antworten…",
   "182ddc0acf67e55e": "Neuer Thread auf {branch}",
   "47d5db2958bd01c9": "Thread loslösen",
   "f51626441b9dfc39": "Thread anheften",
@@ -4400,6 +4401,19 @@
   "2a61b633ec5035a5": "Noch keine Agenten",
   "16cc642d15373485": "Thread verlinken",
   "d34dce937c4ba5b9": "Keine passenden Threads.",
+  "d7acc04760cd3ab7": "Antwort konnte nicht gesendet werden.",
+  "16c7399e366bb4fa": "Antwort",
+  "14a248ef60434648": "Deine Antwort",
+  "5a69b40c93628d09": "Senden",
+  "6142513af29e8f3f": [
+    "Antwort an ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "f476854eb87508ea": "Wird als deine Nachricht gesendet und wartet, bis der laufende Turn des Threads endet.",
   "c206140543c3ed2a": "Startet",
   "9c7fbfd113775555": "Läuft",
   "2761dfae1e729195": "Eingereiht",
