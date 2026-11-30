@@ -6926,6 +6926,99 @@ describe("AcpAdapterV2", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
+  it.effect("shows the flavor's description of a permission request on its card", () =>
+    Effect.gen(function* () {
+      const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      type RuntimeService = AcpSessionRuntime.AcpSessionRuntime["Service"];
+      let requestPermission: Parameters<RuntimeService["handleRequestPermission"]>[0] | undefined;
+      const makeRuntime = makeMockRuntime({
+        childProcessSpawner,
+        mockAgentPath: yield* bundledMockAgentPath,
+        environment: { T3_ACP_HANG_PROMPT_FOREVER: "1" },
+        wrapRuntime: (runtime) => ({
+          ...runtime,
+          handleRequestPermission: (handler) =>
+            Effect.sync(() => {
+              requestPermission = handler;
+            }).pipe(Effect.andThen(runtime.handleRequestPermission(handler))),
+        }),
+      });
+      const instanceId = ProviderInstanceId.make("acp-test-described-approval");
+      const adapter = yield* makeAcpAdapterV2({
+        instanceId,
+        flavor: {
+          driver: ACP_TEST_DRIVER,
+          capabilities: AcpProviderCapabilitiesV2,
+          interruptPromptOnCancel: true,
+          describeApproval: (request) =>
+            request.toolCall.title === "Run mcp_mail_draft?"
+              ? { prompt: "mail/draft", appName: "mail", reason: '{"to":"a@b.c"}' }
+              : undefined,
+          makeRuntime,
+        },
+        selfInvocation: yield* resolveSelfInvocation(),
+        clientTerminals: {},
+      });
+      const threadId = ThreadId.make("thread-acp-described-approval");
+      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        runtimeMode: "approval-required",
+        interactionMode: "default",
+        cwd: process.cwd(),
+      });
+      const modelSelection = { instanceId, model: "default" } as const;
+      const runtime = yield* adapter.openSession({
+        threadId,
+        providerSessionId: ProviderSessionId.make("provider-session-acp-described-approval"),
+        modelSelection,
+        runtimePolicy,
+      });
+      const providerThread = yield* runtime.ensureThread({
+        threadId,
+        modelSelection,
+        runtimePolicy,
+      });
+      yield* runtime
+        .startTurn(
+          makeTurnInput({
+            threadId,
+            providerThread,
+            instanceId,
+            runtimePolicy,
+            now: yield* DateTime.now,
+          }),
+        )
+        .pipe(Effect.forkScoped);
+      const handleRequestPermission = requestPermission;
+      if (handleRequestPermission === undefined) {
+        return yield* Effect.die("ACP runtime must register a permission handler");
+      }
+      yield* handleRequestPermission(
+        {
+          sessionId: "mock-session-1",
+          toolCall: { toolCallId: "draft-1", title: "Run mcp_mail_draft?", kind: "execute" },
+          options: [{ optionId: "allow-once", name: "Allow", kind: "allow_once" }],
+        },
+        { requestId: "draft-1-request", method: "session/request_permission" },
+      ).pipe(Effect.forkScoped);
+      const card = Option.getOrThrow(
+        yield* runtime.events.pipe(
+          Stream.filter(
+            (event) =>
+              event.type === "turn_item.updated" && event.turnItem.type === "approval_request",
+          ),
+          Stream.runHead,
+        ),
+      );
+      if (card.type !== "turn_item.updated" || card.turnItem.type !== "approval_request") {
+        return yield* Effect.die("Expected an approval card");
+      }
+      assert.strictEqual(card.turnItem.requestKind, "permission");
+      assert.strictEqual(card.turnItem.prompt, "mail/draft");
+      assert.strictEqual(card.turnItem.appName, "mail");
+      assert.strictEqual(card.turnItem.reason, '{"to":"a@b.c"}');
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
   it.effect("remembers Allow for this session by the flavor's key until the session ends", () =>
     Effect.gen(function* () {
       const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;

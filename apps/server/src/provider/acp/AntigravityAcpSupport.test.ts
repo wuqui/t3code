@@ -11,6 +11,7 @@ import type * as EffectAcpSchema from "effect-acp/compat";
 import { resolveAttachmentPath } from "../../attachmentStore.ts";
 import {
   applyAntigravityAcpModelSelection,
+  antigravityMcpApproval,
   antigravityPermissionDisposition,
   parseAntigravityPermissionRules,
   antigravitySessionApprovalKey,
@@ -275,6 +276,32 @@ describe("antigravityPermissionDisposition with profile rules", () => {
         rules,
       ),
     ).toBe("deny");
+  });
+
+  it("names an MCP call's tool, server and arguments on its card instead of a command", () => {
+    // The ask rule splits "fastmail_draft_email" where the server name ends.
+    expect(
+      antigravityMcpApproval(request("Run mcp_fastmail_draft_email?", { to: "a@b.c" }), rules),
+    ).toEqual({ prompt: "fastmail/draft_email", appName: "fastmail", reason: '{"to":"a@b.c"}' });
+    expect(
+      antigravityMcpApproval(
+        request("MCP Tool browser_prepare", {
+          ServerName: "cua-driver",
+          ToolName: "browser_prepare",
+          Arguments: { pid: 1 },
+        }),
+      ),
+    ).toEqual({
+      prompt: "cua-driver/browser_prepare",
+      appName: "cua-driver",
+      reason: '{"Arguments":{"pid":1}}',
+    });
+    // Without a rule naming it, the joined name stays whole.
+    expect(antigravityMcpApproval(request("Run mcp_cua-driver_browser_prepare?"))).toEqual({
+      prompt: "cua-driver_browser_prepare",
+    });
+    expect(antigravityMcpApproval(request("Run ls", { CommandLine: "ls" }))).toBeUndefined();
+    expect(antigravityMcpApproval(request("Edit file"))).toBeUndefined();
   });
 
   it("keys session approvals by tool, never for a tool a deny or ask rule names", () => {
