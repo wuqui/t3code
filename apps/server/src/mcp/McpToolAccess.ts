@@ -5,7 +5,9 @@ import {
   OrchestratorMcpFailure,
 } from "@t3tools/contracts/orchestratorMcp";
 import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import { hashToolInput } from "@t3tools/provider-core/server/McpProviderSessions";
 import * as Context from "effect/Context";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -23,6 +25,7 @@ import {
   type DispatchModeRefusal,
 } from "../orchestration-v2/DispatchModeLimit.ts";
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as ToolFailures from "./ToolFailures.ts";
 import {
@@ -31,6 +34,7 @@ import {
   assertSameLink,
   callerLinkOrigin,
 } from "./linkOrigin.ts";
+import * as McpClientInput from "./McpClientInput.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
 import { resolveInteractionMode, resolveRuntimeMode } from "./delegatedTaskModes.ts";
 import {
@@ -381,6 +385,54 @@ const fullAccessRequired =
   "Changing projects or environment settings needs a live full-access/default calling thread or a full-access client.";
 const changesEnvironment = "change projects or environment settings";
 
+export const ENVIRONMENT_CHANGE_APPROVAL_TIMEOUT = Duration.minutes(10);
+
+/**
+ * Below full access, a live thread in default mode may change projects or settings when the
+ * person approves this one call with these parameters in the app. Anything that cannot be
+ * approved there (another client, a linked or plan-mode caller, a ceiling below full access, a
+ * client whose own reply would count) keeps `denial`.
+ */
+const approveOnce = Effect.fn("McpToolAccess.approveOnce")(function* (
+  tool: string,
+  params: unknown,
+  caller: Caller,
+  denial: OrchestratorMcpFailure,
+) {
+  const ceiling = caller.scope.runtimeModeCeiling;
+  if (
+    caller.caller === undefined ||
+    callerLinkOrigin(caller) !== undefined ||
+    caller.limits.interactionMode !== "default" ||
+    (ceiling !== undefined && ceiling !== "full-access") ||
+    !(yield* McpClientInput.shownInApp)
+  ) {
+    return yield* denial;
+  }
+  const environment = Option.getOrUndefined(
+    yield* Effect.serviceOption(ServerEnvironment.ServerEnvironment),
+  );
+  const descriptor = environment === undefined ? undefined : yield* environment.getDescriptor;
+  const where = descriptor?.label ?? descriptor?.environmentId ?? "this environment";
+  const answer = yield* McpClientInput.askApproval({
+    key: "environment-change",
+    state: `${tool} ${descriptor?.environmentId ?? ""} ${hashToolInput(params)}`,
+    // oxlint-disable-next-line effecttsgo/global-json-in-effect -- tool parameters decoded from JSON.
+    message: `Allow ${tool} on ${where}, this one time?\n\n${JSON.stringify(params, null, 2)}`,
+  }).pipe(Effect.timeoutOption(ENVIRONMENT_CHANGE_APPROVAL_TIMEOUT));
+  if (Option.isSome(answer) && answer.value === "accepted") return;
+  return yield* new OrchestratorMcpFailure({
+    code: "capability_denied",
+    message: Option.isNone(answer)
+      ? `No one approved ${tool} within 10 minutes. ${fullAccessRequired}`
+      : answer.value === "asked"
+        ? "Waiting for approval."
+        : answer.value === "unavailable"
+          ? denial.message
+          : `The person did not approve ${tool}.`,
+  });
+});
+
 /** Recheck after waits before writing; caller modes may have changed. */
 export const writesEnvironment = <P, A, E, R>(
   handle: (
@@ -393,23 +445,41 @@ export const writesEnvironment = <P, A, E, R>(
      * everything already here as it was.
      */
     readonly linkedCallers?: "allowed";
+    /**
+     * The tool's name, when the person may approve one call of it from a thread below full
+     * access. Without it, such a call is refused.
+     */
+    readonly approvable?: string;
   },
 ) => {
-  const allow = (caller: Caller) =>
-    (options?.linkedCallers === "allowed"
+  const allowLink = (caller: Caller) =>
+    options?.linkedCallers === "allowed"
       ? Effect.void
-      : assertNotLinked(caller, changesEnvironment)
-    ).pipe(
-      Effect.andThen(assertFullAccessNamingLink(caller, fullAccessRequired, changesEnvironment)),
-    );
-  // Handlers check again under a thread lock, where nothing may wait for a wake's run.
-  const recheck = readCaller().pipe(Effect.tap(assertLiveCaller), Effect.tap(allow));
+      : assertNotLinked(caller, changesEnvironment);
+  const fullAccess = (caller: Caller): Effect.Effect<void, OrchestratorMcpFailure> =>
+    assertFullAccessNamingLink(caller, fullAccessRequired, changesEnvironment);
+  const tool = options?.approvable;
   return declare(
     (params: P) =>
-      orchestratingCaller.pipe(
-        Effect.tap(allow),
-        Effect.flatMap(() => handle(params, recheck)),
-      ),
+      Effect.gen(function* () {
+        const caller = yield* orchestratingCaller.pipe(Effect.tap(allowLink));
+        // An approval covers this call only, including the checks it repeats after waits.
+        const approved = yield* fullAccess(caller).pipe(
+          Effect.as(false),
+          Effect.catch((denial) =>
+            tool === undefined
+              ? Effect.fail(denial)
+              : approveOnce(tool, params, caller, denial).pipe(Effect.as(true)),
+          ),
+        );
+        // Handlers check again under a thread lock, where nothing may wait for a wake's run.
+        const recheck = readCaller().pipe(
+          Effect.tap(assertLiveCaller),
+          Effect.tap(allowLink),
+          Effect.tap((current) => (approved ? Effect.void : fullAccess(current))),
+        );
+        return yield* handle(params, recheck);
+      }),
     // Linked work never reaches a link at all; that is checked as the call goes.
     () =>
       orchestratingCaller.pipe(

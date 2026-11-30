@@ -104,5 +104,6 @@ export const layer = McpToolAccess.toLayer(ThemeToolkit, {
           ? set
           : executor.withLock(scope.thread.threadId, set);
       }),
+    { approvable: "t3_theme_set" },
   ),
 });

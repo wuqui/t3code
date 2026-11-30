@@ -19,6 +19,10 @@ When Codex asks to run a built-in T3 Code tool, such as starting a delegate, cho
 
 Open **Settings → Tools → T3 Code tools** to revoke an approval. On mobile, open **Settings → Threads → T3 Code tools**. **Reset all** clears the approvals shown by your current filters.
 
+## Project and settings changes below Full access
+
+When an agent below **Full access** adds, changes or deletes a project, changes environment settings or the theme, or runs a scheduled task now, Claude, Codex and Antigravity threads show you an approval card with the exact parameters. Approving runs that one call; the next one asks again. Unanswered requests are refused after 10 minutes. Linking or unlinking environments always needs **Full access**.
+
 ## Git push hooks below Full access
 
 When an agent below **Full access** opens a PR using T3 Code's built-in pull request tool and the push would execute local Git hooks (`pre-push`, `reference-transaction`, or `hook.<name>.command`), T3 Code prompts you every time—naming the branch and hook files/commands—before pushing.

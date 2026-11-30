@@ -71,6 +71,14 @@ model.
 - **Local MCP commands belong to one provider session.** Only its current credential can use its
   gateway routes. Worktrees of the same project share discovery replies on disk. Keep credentials,
   command arguments and environment settings out of those files.
+- **A thread below Full access changes projects or environment settings only as a person approved
+  that one call.** `writesEnvironment` tools that name themselves `approvable` ask through
+  `McpClientInput.askApproval` with the tool, environment and a hash of the parameters as the
+  request's state, so the approval covers exactly that call and is never kept. Only a live thread in
+  default mode, not linked, under no ceiling below Full access, whose adapter shows T3 Code's
+  requests as cards (`showsApprovalRequests`) is asked: there only the person's answer in the app
+  counts, never the client's own reply. Everyone else, and a request left unanswered for ten
+  minutes, is refused as before. Peer links are not approvable.
 - **A project's worktree layout commands run only as a person approved them.** The commands come
   from the project folder's `t3.json` and run as the server's OS user, so each runs only after a
   client session holding `terminal:operate` approved its exact text for that project.

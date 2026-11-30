@@ -494,6 +494,8 @@ export function makeAntigravityAcpAdapterFlavor(
       };
     },
     extractElicitationForm: extractAntigravityElicitationForm,
+    // agy passes MCP servers' form elicitations on over ACP.
+    showsT3ApprovalRequests: true,
     normalizeToolCall: normalizeAntigravityToolCall,
     extractSubagentUpdate: extractAntigravitySubagentUpdate,
     supportsImagePrompts: true,

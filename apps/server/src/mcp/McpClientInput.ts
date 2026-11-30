@@ -54,6 +54,18 @@ const threadRequests = Effect.gen(function* () {
 });
 
 /**
+ * Whether the calling thread's adapter shows T3 Code's own requests as approval cards, so that
+ * only the person's answer in the app can approve one, never the client's own reply.
+ */
+export const shownInApp = Effect.gen(function* () {
+  const requests = yield* threadRequests;
+  return (
+    requests !== undefined &&
+    (yield* requests.sessions.areApprovalRequestsShown(requests.thread.providerInstanceId))
+  );
+});
+
+/**
  * Ends the request `id` and reads the client's "accept" for it. Where the thread's adapter shows
  * T3 Code's own requests, only the person's answer in the app, for this request and `state`, is
  * an approval, and a request that is gone has none. Any other client's reply is all there is.
