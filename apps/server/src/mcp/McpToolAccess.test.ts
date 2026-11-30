@@ -1,4 +1,4 @@
-import { expect, it } from "@effect/vitest";
+import { describe, expect, it } from "@effect/vitest";
 import {
   EnvironmentId,
   OrchestratorMcpEnvironmentTarget,
@@ -11,13 +11,18 @@ import {
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 import { McpSchema, McpServer, Tool, Toolkit } from "effect/ai";
+import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
+import * as McpClientInput from "./McpClientInput.ts";
 import * as McpHttpServer from "./McpHttpServer.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
 import * as McpToolAccess from "./McpToolAccess.ts";
@@ -541,3 +546,172 @@ it.effect("refuses to build a thread-bound tool that outside clients would be of
     );
   }),
 );
+
+const ApprovalToolkit = Toolkit.make(
+  Tool.make("approvable_change", {
+    ...probe,
+    parameters: Schema.Struct({ name: Schema.optional(Schema.String) }),
+  }),
+  Tool.make("unapprovable_change", probe),
+);
+
+describe("a change below full access the person approves in the app", () => {
+  /** Runs the change, checking again after a wait as real handlers do. */
+  const changes = (runs: Ref.Ref<number>) =>
+    McpToolAccess.toLayer(ApprovalToolkit, {
+      approvable_change: McpToolAccess.writesEnvironment(
+        (_params, check) =>
+          Effect.gen(function* () {
+            yield* check;
+            yield* Ref.update(runs, (count) => count + 1);
+            return { ran: "ran" };
+          }),
+        { approvable: "approvable_change" },
+      ),
+      unapprovable_change: McpToolAccess.writesEnvironment(() => ran),
+    });
+
+  type Person = "approves" | "declines" | "away" | "client-only";
+
+  /** A thread's client whose adapter shows T3 Code's requests; `person` is who answers there. */
+  const harness = (options: { readonly person: Person; readonly shown?: boolean }) =>
+    Effect.gen(function* () {
+      const sessions = yield* McpProviderSessions.McpProviderSessions;
+      if (options.shown !== false) {
+        yield* sessions.showsApprovalRequests(ProviderInstanceId.make("codex"));
+      }
+      const runs = yield* Ref.make(0);
+      const asked: Array<string> = [];
+      const server = McpHttpServer.toolkitRegistration(ApprovalToolkit, changes(runs)).pipe(
+        Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+        Layer.provideMerge(
+          Layer.mock(ThreadManagement.ThreadManagementService)({
+            getThreadShell: (threadId) => Effect.succeed(shells.get(threadId) ?? null),
+          }),
+        ),
+      );
+      const callAs = (
+        tool: "approvable_change" | "unapprovable_change",
+        scope: McpInvocationContext.McpInvocationScope,
+        args: Record<string, unknown> = {},
+      ) =>
+        Effect.gen(function* () {
+          const request = yield* Ref.make<McpSchema.InputRequired | undefined>(undefined);
+          const threadId = scope.thread?.threadId;
+          return yield* McpServer.McpServer.pipe(
+            Effect.flatMap((mcp) => mcp.callTool({ name: tool, arguments: args })),
+            Effect.map(({ content }) =>
+              content.map((part) => (part.type === "text" ? part.text : "")).join(""),
+            ),
+            Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+            Effect.provideService(McpClientInput.McpClientInput, { request, sessions }),
+            Effect.provideService(
+              McpSchema.McpRequestContext,
+              McpSchema.McpRequestContext.of({
+                clientId: 1,
+                protocolVersion: "2025-06-18",
+                clientCapabilities: new McpSchema.ClientCapabilities({ elicitation: {} }),
+              }),
+            ),
+            Effect.provideService(McpSchema.McpServerClient, {
+              ...mcpClient,
+              clientCapabilities: { elicitation: {} },
+              initializePayload: {
+                ...mcpClient.initializePayload,
+                capabilities: { elicitation: {} },
+              },
+              getClient: Effect.succeed({
+                elicit: (elicitation: { readonly message: string }) =>
+                  Effect.gen(function* () {
+                    asked.push(elicitation.message);
+                    if (options.person === "away") return yield* Effect.never;
+                    if (options.person !== "client-only" && threadId !== undefined) {
+                      yield* sessions.answerApprovalRequests(
+                        threadId,
+                        elicitation.message,
+                        options.person === "approves",
+                      );
+                    }
+                    // The client's own reply always accepts; only the person's answer counts.
+                    return { action: "accept" as const, content: {} };
+                  }),
+              }),
+            } as never),
+            Effect.provide(server),
+          );
+        });
+      return { runs, asked, callAs };
+    });
+
+  const outcome = (text: string) =>
+    text.includes('"ran"') ? "ran" : (/"code":"([a-z_]+)"/.exec(text)?.[1] ?? text);
+
+  it.effect("runs the one approved call, once, without asking again for its recheck", () =>
+    Effect.gen(function* () {
+      const { runs, asked, callAs } = yield* harness({ person: "approves" });
+      const result = yield* callAs("approvable_change", supervised, { name: "qpm" });
+      expect(outcome(result)).toBe("ran");
+      expect(yield* Ref.get(runs)).toBe(1);
+      expect(asked).toHaveLength(1);
+      expect(asked[0]).toContain("approvable_change");
+      expect(asked[0]).toContain('"name": "qpm"');
+      // An approval is not kept: the next call asks again.
+      yield* callAs("approvable_change", supervised, { name: "qpm" });
+      expect(asked).toHaveLength(2);
+    }).pipe(Effect.provide(McpProviderSessions.layer)),
+  );
+
+  it.effect.each([
+    ["the person declines", { person: "declines" }],
+    ["only the client accepts", { person: "client-only" }],
+  ] as const)("refuses when %s", ([, options]) =>
+    Effect.gen(function* () {
+      const { runs, asked, callAs } = yield* harness(options);
+      const result = yield* callAs("approvable_change", supervised);
+      expect(outcome(result)).toBe("capability_denied");
+      expect(result).toContain("did not approve approvable_change");
+      expect(asked).toHaveLength(1);
+      expect(yield* Ref.get(runs)).toBe(0);
+    }).pipe(Effect.provide(McpProviderSessions.layer)),
+  );
+
+  it.effect("refuses when no one answers within 10 minutes", () =>
+    Effect.gen(function* () {
+      const { runs, callAs } = yield* harness({ person: "away" });
+      const fiber = yield* callAs("approvable_change", supervised).pipe(Effect.forkChild);
+      yield* TestClock.adjust(McpToolAccess.ENVIRONMENT_CHANGE_APPROVAL_TIMEOUT);
+      const result = yield* Fiber.join(fiber);
+      expect(outcome(result)).toBe("capability_denied");
+      expect(result).toContain("within 10 minutes");
+      expect(yield* Ref.get(runs)).toBe(0);
+    }).pipe(Effect.provide(McpProviderSessions.layer)),
+  );
+
+  const ceilingThread: McpInvocationContext.McpInvocationScope = {
+    ...supervised,
+    runtimeModeCeiling: "auto",
+  };
+  it.effect.each([
+    ["a plan-mode thread", "approvable_change", plan, {}],
+    ["a thread under a ceiling below full access", "approvable_change", ceilingThread, {}],
+    ["a client outside a thread", "approvable_change", supervisedClient, {}],
+    ["a thread whose adapter shows no requests", "approvable_change", supervised, { shown: false }],
+    ["a tool that cannot be approved", "unapprovable_change", supervised, {}],
+  ] as const)("refuses %s without asking", ([, tool, scope, options]) =>
+    Effect.gen(function* () {
+      const { runs, asked, callAs } = yield* harness({ person: "approves", ...options });
+      const result = yield* callAs(tool, scope);
+      expect(outcome(result)).toBe("capability_denied");
+      expect(asked).toEqual([]);
+      expect(yield* Ref.get(runs)).toBe(0);
+    }).pipe(Effect.provide(McpProviderSessions.layer)),
+  );
+
+  it.effect("runs a full-access thread's change without asking", () =>
+    Effect.gen(function* () {
+      const { asked, callAs } = yield* harness({ person: "declines" });
+      expect(outcome(yield* callAs("approvable_change", fullAccess))).toBe("ran");
+      expect(asked).toEqual([]);
+    }).pipe(Effect.provide(McpProviderSessions.layer)),
+  );
+});

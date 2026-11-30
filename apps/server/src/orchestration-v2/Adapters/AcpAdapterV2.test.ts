@@ -8253,6 +8253,108 @@ describe("AcpAdapterV2", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
+  it.live.each(["accept", "decline"] as const)(
+    "shows T3 Code's own request as a card and passes on the person's %s",
+    (decision) =>
+      Effect.gen(function* () {
+        const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const sessions = yield* McpProviderSessions.McpProviderSessions;
+        const directory = yield* fileSystem.makeTempDirectoryScoped({
+          prefix: "t3-acp-own-approval-",
+        });
+        const responseLog = path.join(directory, "responses.jsonl");
+        const message = 'Allow t3_project_create on qmb, this one time?\n\n{ "name": "qpm" }';
+        const instanceId = ProviderInstanceId.make(`acp-test-own-approval-${decision}`);
+        const adapter = yield* makeAcpAdapterV2({
+          instanceId,
+          flavor: {
+            driver: ACP_TEST_DRIVER,
+            capabilities: AcpProviderCapabilitiesV2,
+            showsT3ApprovalRequests: true,
+            makeRuntime: makeMockRuntime({
+              childProcessSpawner,
+              mockAgentPath: yield* bundledMockAgentPath,
+              environment: {
+                T3_ACP_EMIT_ELICITATION: "1",
+                T3_ACP_ELICITATION_MESSAGE: message,
+                T3_ACP_ELICITATION_SCHEMA: JSON.stringify({ type: "object", properties: {} }),
+                T3_ACP_ELICITATION_RESPONSE_LOG_PATH: responseLog,
+              },
+            }),
+          },
+          selfInvocation: yield* resolveSelfInvocation(),
+        });
+        assert.isTrue(yield* sessions.areApprovalRequestsShown(instanceId));
+        const threadId = ThreadId.make(`thread-acp-own-approval-${decision}`);
+        const recorded = yield* sessions.recordApprovalRequest(threadId, {
+          message,
+          state: "state",
+        });
+        const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+          runtimeMode: "approval-required",
+          interactionMode: "default",
+          cwd: process.cwd(),
+        });
+        const modelSelection = { instanceId, model: "default" } as const;
+        const runtime = yield* adapter.openSession({
+          threadId,
+          providerSessionId: ProviderSessionId.make(`provider-session-acp-own-${decision}`),
+          modelSelection,
+          runtimePolicy,
+        });
+        const providerThread = yield* runtime.ensureThread({
+          threadId,
+          modelSelection,
+          runtimePolicy,
+        });
+        yield* runtime.startTurn(
+          makeTurnInput({
+            threadId,
+            providerThread,
+            instanceId,
+            runtimePolicy,
+            now: yield* DateTime.now,
+          }),
+        );
+        const card = Option.getOrThrow(
+          yield* runtime.events.pipe(
+            Stream.filter(
+              (event) =>
+                event.type === "turn_item.updated" && event.turnItem.type === "approval_request",
+            ),
+            Stream.runHead,
+          ),
+        );
+        if (card.type !== "turn_item.updated" || card.turnItem.type !== "approval_request") {
+          return yield* Effect.die("Expected an approval card");
+        }
+        assert.strictEqual(card.turnItem.requestKind, "mcp-elicitation");
+        assert.strictEqual(card.turnItem.prompt, message);
+        // One call is approved, so nothing offers to remember the answer.
+        assert.deepStrictEqual(
+          card.turnItem.options?.map((option) => option.decision),
+          ["decline", "accept"],
+        );
+        yield* runtime.respondToRuntimeRequest({ requestId: card.turnItem.requestId, decision });
+        yield* runtime.events.pipe(
+          Stream.filter((event) => event.type === "turn.terminal"),
+          Stream.runHead,
+        );
+        const responses = (yield* fileSystem.readFileString(responseLog))
+          .split("\n")
+          .filter((line) => line.length > 0)
+          .map((line) => Option.getOrThrow(decodeUnknownJson(line)));
+        assert.deepStrictEqual(
+          responses,
+          decision === "accept" ? [{ action: "accept", content: {} }] : [{ action: "decline" }],
+        );
+        const answered = yield* sessions.takeApprovalRequest(threadId, recorded);
+        assert.strictEqual(answered?.approved, decision === "accept");
+      }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
   it.live("auto-approves tagged MCP elicitations under full-access policy", () =>
     Effect.gen(function* () {
       const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
