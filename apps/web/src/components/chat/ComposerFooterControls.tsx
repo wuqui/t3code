@@ -213,6 +213,8 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
   canInterrupt: boolean;
   runId: string | null;
   followUpBehavior: "queue" | "steer";
+  approvalPending: boolean;
+  onDeclineAndSend: () => void;
   canSteer: boolean;
   alternateShortcutLabel: string | null;
   voiceInputActive?: boolean;
@@ -243,6 +245,8 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
         canInterrupt={props.canInterrupt}
         runId={props.runId}
         followUpBehavior={props.followUpBehavior}
+        approvalPending={props.approvalPending}
+        onDeclineAndSend={props.onDeclineAndSend}
         canSteer={props.canSteer}
         alternateShortcutLabel={props.alternateShortcutLabel}
         voiceInputActive={props.voiceInputActive ?? false}
