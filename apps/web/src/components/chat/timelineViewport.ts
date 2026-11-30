@@ -304,6 +304,14 @@ export function initialTimelineFollow(followEnd: boolean): TimelineFollow {
   return followEnd ? FOLLOWING : { mode: "released", atEnd: false };
 }
 
+/**
+ * Whether a message the person sends brings the timeline to the end. Someone reading further
+ * up keeps their place; the scroll-to-end pill offers the way down.
+ */
+export function sendFollowsToEnd(state: TimelineFollow): boolean {
+  return state.mode === "following" || state.atEnd;
+}
+
 export function transitionTimelineFollow(
   state: TimelineFollow,
   event: TimelineFollowEvent,
