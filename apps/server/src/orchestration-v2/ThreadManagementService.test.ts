@@ -276,6 +276,7 @@ it.effect.each([
                   },
                 ]
               : [],
+            runtimeRequests: [],
             messages: [],
             turnItems: [],
           } as unknown as OrchestrationV2ThreadProjection),
@@ -312,6 +313,89 @@ it.effect.each([
         : "ThreadManagementWorktreeRestoreError",
     );
     expect(dispatched).toEqual(running ? ["message.dispatch"] : []);
+  }).pipe(Effect.provide(layerTest));
+});
+
+it.effect.each([
+  {
+    label: "waits behind a turn that waits on a person",
+    pending: true,
+    expected: "queue_after_active",
+  },
+  { label: "steers a turn that waits on nobody", pending: false, expected: "steer_active" },
+])("an automatic send $label", ({ pending, expected }) => {
+  const projectId = ProjectId.make("project:thread-management:auto-pending");
+  const threadId = ThreadId.make("thread:thread-management:auto-pending");
+  const dispatchModes: Array<string> = [];
+  const layerTest = ThreadManagementService.layerWithLegacyImporter.pipe(
+    Layer.provide(
+      Layer.succeed(ThreadWorktreeRestore, {
+        takeRecreated: () => Effect.undefined,
+        restore: () => Effect.void,
+      }),
+    ),
+    Layer.provide(
+      Layer.mock(LegacyV1ThreadImporter.LegacyV1ThreadImporter)({
+        ensureTranscript: () => Effect.succeed({ importedThreadCount: 0, importedMessageCount: 0 }),
+      }),
+    ),
+    Layer.provide(Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({})),
+    Layer.provide(
+      Layer.mock(Orchestrator.OrchestratorV2)({
+        getThreadRecords: () =>
+          Effect.succeed({
+            thread: {
+              id: threadId,
+              projectId,
+              deletedAt: null,
+              archivedAt: null,
+              modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "test" },
+            },
+            runs: [
+              {
+                id: RunId.make("run:thread-management:auto-pending"),
+                status: "running",
+                activeAttemptId: "attempt:thread-management:auto-pending",
+              },
+            ],
+            providerTurns: [
+              { runAttemptId: "attempt:thread-management:auto-pending", status: "running" },
+            ],
+            runtimeRequests: pending
+              ? [{ status: "pending", responseCapability: { type: "live" } }]
+              : [{ status: "resolved", responseCapability: { type: "live" } }],
+            messages: [],
+            turnItems: [],
+          } as unknown as OrchestrationV2ThreadProjection),
+        dispatch: (command) =>
+          Effect.sync(() => {
+            if (command.type === "message.dispatch") dispatchModes.push(command.dispatchMode.type);
+            return { sequence: 1, storedEvents: [] } as never;
+          }),
+      }),
+    ),
+    Layer.provide(ServerSettings.layerTest()),
+    Layer.provideMerge(layerReceiptsTest),
+  );
+
+  return Effect.gen(function* () {
+    const threads = yield* ThreadManagementService.ThreadManagementService;
+    // The mock records no message, so the send ends in the projection read after dispatch.
+    const failure = yield* Effect.flip(
+      threads.sendToThread({
+        projectId,
+        threadId,
+        commandId: CommandId.make("command:thread-management:auto-pending"),
+        messageId: MessageId.make("message:thread-management:auto-pending"),
+        text: "Done over there.",
+        attachments: [],
+        mode: "auto",
+        createdBy: "agent",
+        creationSource: "mcp",
+      }),
+    );
+    expect(failure._tag).toBe("ThreadManagementDurableRunProjectionError");
+    expect(dispatchModes).toEqual([expected]);
   }).pipe(Effect.provide(layerTest));
 });
 
