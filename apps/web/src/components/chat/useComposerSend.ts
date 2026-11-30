@@ -786,10 +786,17 @@ export function useComposerSend(input: ComposerSendInput) {
       return;
     }
     const multipleModelSelections = sendCtx.multipleModelSelections;
-    const approvalFeedbackTarget = pendingApprovalsRef.current.find(
-      (approval) =>
-        approval.supportsFeedback && approval.requestId === sendCtx.shownPendingApprovalIds[0],
-    );
+    // A plain send waits behind an approval the person has not answered yet; only an explicit
+    // steer ("Decline and send") declines it and redirects the agent.
+    const queuesBehindApproval =
+      dispatchMode === "auto" && sendCtx.shownPendingApprovalIds.length > 0;
+    const sendDispatchMode: ComposerDispatchMode = queuesBehindApproval ? "queue" : dispatchMode;
+    const approvalFeedbackTarget = queuesBehindApproval
+      ? undefined
+      : pendingApprovalsRef.current.find(
+          (approval) =>
+            approval.supportsFeedback && approval.requestId === sendCtx.shownPendingApprovalIds[0],
+        );
     const multipleModelBlock =
       multipleModelSelections === null
         ? null
@@ -883,7 +890,7 @@ export function useComposerSend(input: ComposerSendInput) {
           replyTo,
         },
         setThreadError,
-        { dispatchMode, submissionIntent },
+        { dispatchMode: sendDispatchMode, submissionIntent },
       );
       return;
     }
@@ -1091,7 +1098,7 @@ export function useComposerSend(input: ComposerSendInput) {
       resumeCompactionTokens,
       keepFullHistory,
       phase,
-      dispatchMode,
+      dispatchMode: sendDispatchMode,
       freshContext: freshArm !== undefined,
     });
     if (missingWorktreeBaseBranch) {
@@ -1277,6 +1284,7 @@ export function useComposerSend(input: ComposerSendInput) {
     if (
       turnUsesAttachmentUploads &&
       composerAttachmentsSnapshot.length > 0 &&
+      !queuesBehindApproval &&
       (sendCtx?.shownPendingApprovalIds.length ?? 0) > 0
     ) {
       await refreshExpiredAttachmentUploads({
@@ -1314,7 +1322,7 @@ export function useComposerSend(input: ComposerSendInput) {
     // drafts leave them alone. After navigating away during an upload, the shown approvals
     // are another thread's, so this send leaves them alone too.
     const approvalsToDecline =
-      currentRouteThreadKeyRef.current === routeThreadKey
+      !queuesBehindApproval && currentRouteThreadKeyRef.current === routeThreadKey
         ? pendingApprovalsRef.current.filter((approval) =>
             sendCtx?.shownPendingApprovalIds.includes(approval.requestId),
           )
@@ -1502,7 +1510,7 @@ export function useComposerSend(input: ComposerSendInput) {
       streaming: false,
       ...(shouldQueueBehindActiveRun
         ? { inputIntent: "queued_turn" as const }
-        : phase === "running" && dispatchMode === "steer"
+        : phase === "running" && sendDispatchMode === "steer"
           ? { inputIntent: "steer" as const }
           : {}),
     };

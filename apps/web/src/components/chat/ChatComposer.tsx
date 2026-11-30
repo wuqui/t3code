@@ -793,16 +793,18 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   });
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const composerDraftTargetKey = composerTargetKey(composerDraftTarget);
+  // Approvals are never held: a send queues behind them instead of declining them, so typing
+  // cannot answer one, and hiding it would only keep the person from seeing it.
   const {
     heldRequestIds,
     onDraftChange: onTypingGuardDraftChange,
     onFocus: onTypingGuardFocus,
     onBlur: onTypingGuardBlur,
     onSend: onTypingGuardSend,
-  } = useComposerTypingGuard(composerDraftTargetKey, [
-    ...pendingApprovals.map((request) => request.requestId),
-    ...incomingPendingUserInputs.map((request) => request.requestId),
-  ]);
+  } = useComposerTypingGuard(
+    composerDraftTargetKey,
+    incomingPendingUserInputs.map((request) => request.requestId),
+  );
   // A layout effect so the timeline never paints a held approval as answerable.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes held requests to the timeline without lifting per-keystroke typing state
   useLayoutEffect(() => {
@@ -1480,13 +1482,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   });
 
   const isComposerApprovalState = activePendingApproval !== null;
-  // A send declines the approvals shown here to redirect the agent, so it steers the waiting
-  // turn instead of queueing behind it. Approvals the typing guard holds stay unseen and pending.
-  const followUpBehavior = pendingApprovals.some(
-    (approval) => !heldRequestIds.has(approval.requestId),
-  )
-    ? "steer"
-    : settings.followUpBehavior;
+  // While an approval waits, a send queues behind it; the alternate send ("Decline and send")
+  // steers, which declines the approval and redirects the agent.
+  const followUpBehavior = pendingApprovals.length > 0 ? "queue" : settings.followUpBehavior;
   const composerSuggestionsVisible = composerMenuOpen;
   const composerSuggestionListVisible = composerSuggestionsVisible && composerMenuItems.length > 0;
   const activePendingUserInput = pendingUserInputs[0] ?? null;
@@ -2902,6 +2900,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     );
   };
   const handleSubmitMessageStable = useStableCallback(handleSubmitMessage);
+  // Declines the waiting approval and redirects the agent with this message, as a steer does.
+  const declineAndSend = () => {
+    submitComposer(undefined, "steer", "alternate");
+  };
+  const declineAndSendStable = useStableCallback(declineAndSend);
   const submitCitationAndSend = () => {
     return submitComposer(
       undefined,
@@ -4818,9 +4821,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       onPaste={onComposerPasteStable}
                       placeholder={
                         isComposerApprovalState
-                          ? activePendingApproval?.supportsFeedback
-                            ? gt`Send feedback to decline this request`
-                            : gt`Send a message to decline and redirect the agent`
+                          ? gt`A message waits until you answer the approval`
                           : activePendingProgress
                             ? isChoiceOnlyPendingQuestion
                               ? gt`Choose an option above`
@@ -4945,6 +4946,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     canInterrupt={canInterrupt}
                     runId={activeThread?.runtime?.activeRunId ?? null}
                     followUpBehavior={followUpBehavior}
+                    approvalPending={pendingApprovals.length > 0}
+                    onDeclineAndSend={declineAndSendStable}
                     canSteer={canSteer}
                     alternateShortcutLabel={alternateSendShortcutLabel}
                     stopShortcutLabel={stopShortcutLabel}

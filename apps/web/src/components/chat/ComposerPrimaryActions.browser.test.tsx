@@ -186,3 +186,31 @@ it("swaps the collapsed composer's send button for Stop while a turn can be stop
   expect(onSend).toHaveBeenCalledTimes(1);
   expect(screen.getByRole("button", { name: "Send message" }).element()).toBe(send);
 });
+
+it("offers to decline a waiting approval and send, beside the send that queues behind it", async () => {
+  const props = setup();
+  const onDeclineAndSend = vi.fn();
+  const view = (overrides: Partial<ComponentProps<typeof ComposerPrimaryActions>> = {}) => (
+    <ComposerPrimaryActions
+      {...props}
+      hasSendableContent
+      followUpBehavior="queue"
+      approvalPending
+      onDeclineAndSend={onDeclineAndSend}
+      {...overrides}
+    />
+  );
+  await using screen = await render(view());
+  await act(() =>
+    (
+      screen.getByRole("button", { name: "Decline and send" }).element() as HTMLButtonElement
+    ).click(),
+  );
+  expect(onDeclineAndSend).toHaveBeenCalledTimes(1);
+  expect(props.onSubmitMessage).not.toHaveBeenCalled();
+  // Nothing to send, or no approval waiting: no such button.
+  await screen.rerender(view({ hasSendableContent: false }));
+  expect(screen.getByRole("button", { name: "Decline and send" }).query()).toBeNull();
+  await screen.rerender(view({ approvalPending: false }));
+  expect(screen.getByRole("button", { name: "Decline and send" }).query()).toBeNull();
+});

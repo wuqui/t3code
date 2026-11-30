@@ -49,6 +49,9 @@ interface ComposerPrimaryActionsProps {
   canInterrupt: boolean;
   runId?: string | null;
   followUpBehavior?: "queue" | "steer";
+  /** An approval waits: a send queues behind it, and `onDeclineAndSend` offers the steer. */
+  approvalPending?: boolean;
+  onDeclineAndSend?: () => void;
   canSteer?: boolean;
   alternateShortcutLabel?: string | null;
   stopShortcutLabel?: string | null;
@@ -257,6 +260,8 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   canInterrupt,
   runId = null,
   followUpBehavior = "steer",
+  approvalPending = false,
+  onDeclineAndSend,
   canSteer = true,
   alternateShortcutLabel = null,
   stopShortcutLabel = null,
@@ -434,8 +439,11 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
               : gt`Submitting message`
             : null));
   const modifier = isMacPlatform(navigator.platform) ? "⌘" : "Ctrl";
-  const dispatchTooltip =
-    alternateAction === "queue"
+  const dispatchTooltip = approvalPending
+    ? gt("Click to queue behind the approval, {modifier}-click to decline it and send", {
+        modifier,
+      })
+    : alternateAction === "queue"
       ? alternateShortcutLabel
         ? gt`Click to steer, ${{ modifier }}-click or ${{ shortcut: alternateShortcutLabel }} to queue`
         : gt`Click to steer, ${{ modifier }}-click to queue`
@@ -507,11 +515,32 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     </button>
   );
 
+  const showDeclineAndSend =
+    approvalPending &&
+    isRunning &&
+    canSteer &&
+    !isEditingQueuedMessage &&
+    hasSendableContent &&
+    onDeclineAndSend !== undefined;
   const submit = (
-    <Tooltip key="submit">
-      <TooltipTrigger render={<span className="inline-flex" />}>{sendButton}</TooltipTrigger>
-      <TooltipPopup>{submitTooltip}</TooltipPopup>
-    </Tooltip>
+    <>
+      {showDeclineAndSend ? (
+        <Button
+          key="decline-and-send"
+          size="sm"
+          variant="outline"
+          {...pointerFocusProps}
+          disabled={isSendDisabled || isSendBusy}
+          onClick={onDeclineAndSend}
+        >
+          {gt("Decline and send")}
+        </Button>
+      ) : null}
+      <Tooltip key="submit">
+        <TooltipTrigger render={<span className="inline-flex" />}>{sendButton}</TooltipTrigger>
+        <TooltipPopup>{submitTooltip}</TooltipPopup>
+      </Tooltip>
+    </>
   );
   if (compactTokens === null || hideCompactToggle) {
     return withStopButton(
