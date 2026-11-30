@@ -467,6 +467,8 @@ interface T3ApprovalCard {
   readonly prompt?: string;
   readonly options?: ReadonlyArray<ProviderApprovalOption>;
   readonly pushHooks?: ProviderApprovalPushHooks;
+  readonly appName?: string;
+  readonly reason?: string;
 }
 
 /** T3 Code's own requests approve one call; nothing about them is remembered. */
@@ -656,6 +658,14 @@ export interface AcpAdapterFlavor {
     parsed: AcpPermissionRequest,
     tracked?: AcpToolCallState,
   ) => AcpApprovalPresentation | undefined;
+  /** What the approval card says for a permission request, where the parsed request says too little. */
+  readonly describeApproval?: (request: EffectAcpSchema.RequestPermissionRequest) =>
+    | {
+        readonly prompt: string;
+        readonly appName?: string;
+        readonly reason?: string;
+      }
+    | undefined;
   /**
    * The agent hands MCP servers' form elicitations to T3, so T3 Code's own requests show as
    * approval cards here and only the person's answer approves one.
@@ -8364,10 +8374,16 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   const presentation = flavor.approvalPresentation?.(params, parsed, tracked);
                   const approvalOptions = flavor.approvalOptions?.(params);
                   const prompt = presentation?.prompt ?? parsed.detail;
+                  const described = flavor.describeApproval?.(params);
                   return {
                     nativeRequestId: params.toolCall.toolCallId,
-                    requestKind: presentation?.requestKind ?? providerRequestKind(parsed.kind),
-                    ...(prompt === undefined ? {} : { prompt }),
+                    ...(described === undefined
+                      ? {
+                          requestKind:
+                            presentation?.requestKind ?? providerRequestKind(parsed.kind),
+                          ...(prompt === undefined ? {} : { prompt }),
+                        }
+                      : { requestKind: "permission" as const, ...described }),
                     ...(approvalOptions === undefined ? {} : { options: approvalOptions }),
                   };
                 })()
@@ -8447,6 +8463,8 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             ...(card.prompt === undefined ? {} : { prompt: card.prompt }),
             ...(card.options === undefined ? {} : { options: card.options }),
             ...(card.pushHooks === undefined ? {} : { pushHooks: card.pushHooks }),
+            ...(card.appName === undefined ? {} : { appName: card.appName }),
+            ...(card.reason === undefined ? {} : { reason: card.reason }),
           };
           yield* Ref.update(pendingRuntimeRequests, (current) => {
             const updated = new Map(current);
