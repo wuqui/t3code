@@ -11,6 +11,7 @@ import {
   loadBalancingSendWarning,
   multipleModelSendBlock,
   referencedThreadContexts,
+  sendQueuesBehindApproval,
 } from "./composerSend.logic";
 
 const local = EnvironmentId.make("local");
@@ -164,5 +165,16 @@ describe("approvalRedirectNotice", () => {
   it("stays quiet when the decline failed or the user left the thread", () => {
     expect(approvalRedirectNotice({ ...settled, declined: false })).toBeNull();
     expect(approvalRedirectNotice(settled)).toBeNull();
+  });
+});
+
+describe("sendQueuesBehindApproval", () => {
+  it("queues every send but an explicit steer while approvals are shown", () => {
+    expect(sendQueuesBehindApproval("auto", 1)).toBe(true);
+    // The composer sends "queue" itself while an approval waits; it must not decline it.
+    expect(sendQueuesBehindApproval("queue", 1)).toBe(true);
+    expect(sendQueuesBehindApproval("steer", 1)).toBe(false);
+    expect(sendQueuesBehindApproval("restart", 1)).toBe(false);
+    expect(sendQueuesBehindApproval("queue", 0)).toBe(false);
   });
 });
