@@ -1,4 +1,7 @@
-import { createChildThreadApprovalsAtom } from "@t3tools/client-runtime/state/thread-requests";
+import {
+  createChildThreadApprovalsAtom,
+  createThreadApprovalsAtom,
+} from "@t3tools/client-runtime/state/thread-requests";
 import { useAtomValue } from "@effect/atom-react";
 import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
 import { arrayElementsEqual } from "@t3tools/client-runtime/state/entities";
@@ -48,6 +51,12 @@ export const environmentThreadShells = createEnvironmentThreadShellAtoms({
 });
 export const childThreadApprovalsAtom = createChildThreadApprovalsAtom({
   childThreadInputsAtom: environmentThreadShells.childThreadInputsAtom,
+  pendingRequestsAtom: environmentThreadDetails.pendingRequestsAtom,
+});
+
+/** Open approvals of every listed thread, on every environment. */
+export const threadApprovalsInboxAtom = createThreadApprovalsAtom({
+  threadsAtom: environmentThreadShells.visibleThreadShellsAtom,
   pendingRequestsAtom: environmentThreadDetails.pendingRequestsAtom,
 });
 

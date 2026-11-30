@@ -624,6 +624,48 @@ export interface ChildThreadApproval {
   readonly approval: ThreadPendingApproval;
 }
 
+/** The open approvals of `threads`, keeping the previous list while nothing in it changed. */
+function threadApprovals(
+  pendingRequestsAtom: (ref: ScopedThreadRef) => Atom.Atom<PendingThreadRequests | null>,
+) {
+  let previous: ReadonlyArray<ChildThreadApproval> = [];
+  return (get: <A>(atom: Atom.Atom<A>) => A, threads: ReadonlyArray<EnvironmentThreadShell>) => {
+    const next = threads.flatMap((child) => {
+      if (!child.hasPendingApprovals) return [];
+      const thread = { environmentId: child.environmentId, threadId: child.id };
+      // Only threads asking for approval need a detail subscription.
+      return (get(pendingRequestsAtom(thread))?.approvals ?? []).map((approval) => ({
+        thread,
+        title: child.title,
+        approval,
+      }));
+    });
+    if (
+      next.length === previous.length &&
+      next.every((entry, index) => {
+        const old = previous[index]!;
+        return (
+          old.approval === entry.approval &&
+          old.title === entry.title &&
+          threadKey(old.thread) === threadKey(entry.thread)
+        );
+      })
+    )
+      return previous;
+    previous = next;
+    return next;
+  };
+}
+
+/** Every listed thread's open approvals, so they can be answered from one place. */
+export function createThreadApprovalsAtom(input: {
+  readonly threadsAtom: Atom.Atom<ReadonlyArray<EnvironmentThreadShell>>;
+  readonly pendingRequestsAtom: (ref: ScopedThreadRef) => Atom.Atom<PendingThreadRequests | null>;
+}): Atom.Atom<ReadonlyArray<ChildThreadApproval>> {
+  const approvals = threadApprovals(input.pendingRequestsAtom);
+  return Atom.make((get) => approvals(get, get(input.threadsAtom)));
+}
+
 export function createChildThreadApprovalsAtom(input: {
   readonly childThreadInputsAtom: (
     ref: ScopedThreadRef,
@@ -631,33 +673,10 @@ export function createChildThreadApprovalsAtom(input: {
   readonly pendingRequestsAtom: (ref: ScopedThreadRef) => Atom.Atom<PendingThreadRequests | null>;
 }) {
   const family = Atom.family((key: string) => {
-    let previous: ReadonlyArray<ChildThreadApproval> = [];
-    return Atom.make((get) => {
-      const next = get(input.childThreadInputsAtom(parseThreadKey(key))).flatMap((child) => {
-        if (!child.hasPendingApprovals) return [];
-        const thread = { environmentId: child.environmentId, threadId: child.id };
-        // Only children asking for approval need a detail subscription.
-        return (get(input.pendingRequestsAtom(thread))?.approvals ?? []).map((approval) => ({
-          thread,
-          title: child.title,
-          approval,
-        }));
-      });
-      if (
-        next.length === previous.length &&
-        next.every((entry, index) => {
-          const old = previous[index]!;
-          return (
-            old.approval === entry.approval &&
-            old.title === entry.title &&
-            threadKey(old.thread) === threadKey(entry.thread)
-          );
-        })
-      )
-        return previous;
-      previous = next;
-      return next;
-    });
+    const approvals = threadApprovals(input.pendingRequestsAtom);
+    return Atom.make((get) =>
+      approvals(get, get(input.childThreadInputsAtom(parseThreadKey(key)))),
+    );
   });
   const empty = Atom.make<ReadonlyArray<ChildThreadApproval>>([]);
   return (ref: ScopedThreadRef | null) => (ref === null ? empty : family(threadKey(ref)));
