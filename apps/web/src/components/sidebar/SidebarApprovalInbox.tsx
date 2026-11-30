@@ -8,6 +8,7 @@ import { memo } from "react";
 import { useThreadRouteRef } from "../../hooks/useThreadRouteTarget";
 import { threadApprovalsInboxAtom } from "../../state/threads";
 import { ThreadApprovalCard } from "../chat/ChildThreadApprovals";
+import { openThreadQuickReply } from "../chat/threadQuickReplyState";
 import { Button, InlineButton } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 
@@ -56,21 +57,25 @@ export const SidebarApprovalInbox = memo(function SidebarApprovalInbox() {
               className="flex flex-col gap-1"
             >
               <ThreadApprovalCard entry={entry} />
-              <InlineButton
-                tone="muted"
-                className="self-start"
-                onClick={() =>
-                  void navigate({
-                    to: "/$environmentId/$threadId",
-                    params: {
-                      environmentId: entry.thread.environmentId,
-                      threadId: entry.thread.threadId,
-                    },
-                  })
-                }
-              >
-                {gt("Open thread")}
-              </InlineButton>
+              <div className="flex gap-3">
+                <InlineButton tone="muted" onClick={() => openThreadQuickReply(entry.thread)}>
+                  {gt("Reply…")}
+                </InlineButton>
+                <InlineButton
+                  tone="muted"
+                  onClick={() =>
+                    void navigate({
+                      to: "/$environmentId/$threadId",
+                      params: {
+                        environmentId: entry.thread.environmentId,
+                        threadId: entry.thread.threadId,
+                      },
+                    })
+                  }
+                >
+                  {gt("Open thread")}
+                </InlineButton>
+              </div>
             </div>
           ))}
         </div>

@@ -38,6 +38,7 @@ import { readIssueListPreferences } from "../issue/issueListPreferences";
 import { IssueGlyph } from "../issue/issuePresentation";
 import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
 import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
+import { ThreadQuickReplyDialogHost } from "../chat/ThreadQuickReply";
 import { SidebarApprovalInbox } from "./SidebarApprovalInbox";
 import { SidebarHostPressureWarning } from "./SidebarHostPressureWarning";
 import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
@@ -313,6 +314,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
         </>
       )}
       <SidebarApprovalInbox />
+      <ThreadQuickReplyDialogHost />
       <SidebarThreadUndoNotice />
       <SidebarUpdatePill />
     </SidebarMenu>

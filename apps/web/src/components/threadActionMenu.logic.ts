@@ -7,6 +7,7 @@ import { m, type MessageResolver } from "../i18n/messages";
 export type ThreadActionMenuId =
   | "find"
   | "popout"
+  | "reply"
   | "new-thread-on-branch"
   | "turn-into-project"
   | "project-settings"
@@ -558,6 +559,7 @@ export function buildThreadActionMenuItems(
           },
         ]
       : []),
+    { id: "reply" as const, label: resolve(msg("Reply…")), icon: "message-square" },
     ...(state.branch
       ? [
           {
