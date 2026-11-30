@@ -2875,11 +2875,15 @@ export function claudeQueryEnvironment(
   const withoutArtifacts =
     isDelegatedAppThread(appThread) &&
     !Object.keys(environment).some((name) => name.toUpperCase() === "CLAUDE_CODE_ARTIFACT");
-  if (promptCacheTtl === undefined && !blockingMcpConnect && !withoutArtifacts) {
+  // Claude 5 offers its task tools through the SDK only when asked; their lists fill the thread's
+  // tasks. A value the person set, "0" included, stands.
+  const taskTools = environment.CLAUDE_CODE_ENABLE_TODO_TOOLS === undefined;
+  if (promptCacheTtl === undefined && !blockingMcpConnect && !withoutArtifacts && !taskTools) {
     return environment;
   }
   return {
     ...environment,
+    ...(taskTools ? { CLAUDE_CODE_ENABLE_TODO_TOOLS: "1" } : {}),
     ...(promptCacheTtl === undefined ? {} : { CLAUDE_CODE_PROMPT_CACHE_TTL: promptCacheTtl }),
     ...(blockingMcpConnect ? { MCP_CONNECTION_NONBLOCKING: "0" } : {}),
     ...(withoutArtifacts ? { CLAUDE_CODE_ARTIFACT: "0" } : {}),
