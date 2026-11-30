@@ -209,6 +209,7 @@ interface AntigravityProviderOptions {
   /** Modes the last session advertised, saved because initialize alone does not report them. */
   readonly rememberedRuntimeModes?: ReadonlyArray<RuntimeMode>;
   readonly rememberRuntimeModes?: (modes: ReadonlyArray<RuntimeMode>) => Effect.Effect<void>;
+  readonly checkUsageLimits?: Effect.Effect<ServerProvider["usageLimits"]>;
 }
 
 const RUNTIME_MODES_WITHOUT_AUTO = [
@@ -399,6 +400,9 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     haveSettingsChanged: () => false,
     initialSnapshot: () => getSnapshot,
     checkProvider: checkProvider(),
+    ...(options.checkUsageLimits === undefined
+      ? {}
+      : { checkUsageLimits: options.checkUsageLimits }),
     enrichSnapshot: ({ publishSnapshot }) =>
       SubscriptionRef.changes(metadata).pipe(
         Stream.runForEach((state) =>

@@ -76,6 +76,7 @@ import {
   AntigravityProbeIncompatibility,
   makeAntigravityProvider,
 } from "../AntigravityProvider.ts";
+import { readAntigravityUsageLimits } from "./antigravityUsageLimits.ts";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import * as ModelCatalog from "@t3tools/provider-core/server/ModelCatalog";
 import {
@@ -650,8 +651,24 @@ export const AntigravityDriver: ProviderDriver<
       };
     });
 
+    // Only a Google sign-in has these limits; the CLI reads its own sign-in for them.
+    const checkUsageLimits =
+      auth.authMethod === "oauth-personal"
+        ? installation.resolve(settings.binaryPath, processEnvironment).pipe(
+            Effect.flatMap((executable) =>
+              readAntigravityUsageLimits({
+                executablePath: executable.executablePath,
+                environment: processEnvironment,
+                cwd: userHome,
+              }),
+            ),
+            Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+            Effect.catch(() => Effect.undefined),
+          )
+        : undefined;
     const provider = yield* makeAntigravityProvider(settings, {
       environment: processEnvironment,
+      ...(checkUsageLimits === undefined ? {} : { checkUsageLimits }),
       stampIdentity: classifyModels,
       probe,
       auth: { type: auth.authMethod, label: antigravityAuthLabel(auth.authMethod) },
