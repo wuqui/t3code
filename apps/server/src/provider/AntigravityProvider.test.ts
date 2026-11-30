@@ -140,6 +140,7 @@ const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
     readonly enabled?: boolean;
     readonly safe?: boolean;
     readonly rememberedRuntimeModes?: ReadonlyArray<RuntimeMode>;
+    readonly checkUsageLimits?: Effect.Effect<ServerProvider["usageLimits"]>;
   } = {},
 ) {
   const savedRuntimeModes = yield* Ref.make<ReadonlyArray<ReadonlyArray<RuntimeMode>>>([]);
@@ -159,6 +160,7 @@ const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
         ? { rememberedRuntimeModes: options.rememberedRuntimeModes }
         : {}),
       rememberRuntimeModes: (modes) => Ref.update(savedRuntimeModes, (saved) => [...saved, modes]),
+      ...(options.checkUsageLimits ? { checkUsageLimits: options.checkUsageLimits } : {}),
       probe: Ref.update(probeCalls, (count) => count + 1).pipe(
         Effect.andThen(Ref.get(probe)),
         Effect.flatten,
@@ -195,6 +197,31 @@ const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
     nextPublish,
     savedRuntimeModes,
   };
+});
+
+describe("Antigravity usage limits", () => {
+  it.effect("keeps the limits a usage check read in the snapshot the registry reads", () =>
+    Effect.gen(function* () {
+      const limits = {
+        checkedAt: "2026-11-30T08:00:00.000Z",
+        windows: [
+          {
+            id: "gemini-weekly",
+            kind: "weekly" as const,
+            label: "Weekly · Gemini",
+            usedPercent: 53,
+          },
+        ],
+      };
+      const harness = yield* makeHarness({
+        auth: { type: "oauth-personal", label: "Google account" },
+        checkUsageLimits: Effect.succeed(limits),
+      });
+      yield* harness.initialize;
+      yield* harness.provider.snapshot.refreshUsage!;
+      expect((yield* harness.provider.snapshot.getSnapshot).usageLimits).toEqual(limits);
+    }).pipe(Effect.provide(layerTest)),
+  );
 });
 
 describe("Antigravity model catalog", () => {

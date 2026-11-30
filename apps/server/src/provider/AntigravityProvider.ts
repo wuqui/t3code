@@ -303,12 +303,12 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       yield* options.rememberRuntimeModes(next);
     }
   });
-  const getSnapshot = SubscriptionRef.get(metadata).pipe(
+  const draftSnapshot = SubscriptionRef.get(metadata).pipe(
     Effect.flatMap((state) => options.stampIdentity(state.draft)),
   );
 
   const checkProvider = Effect.fn("checkAntigravityProvider")(function* () {
-    if (!settings.enabled) return yield* getSnapshot;
+    if (!settings.enabled) return yield* draftSnapshot;
     const before = yield* SubscriptionRef.get(metadata);
     const timeoutMs = resolveProviderProbeTimeoutMs(
       "antigravity",
@@ -398,7 +398,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     getSettings: Effect.succeed(settings),
     streamSettings: Stream.empty,
     haveSettingsChanged: () => false,
-    initialSnapshot: () => getSnapshot,
+    initialSnapshot: () => draftSnapshot,
     checkProvider: checkProvider(),
     ...(options.checkUsageLimits === undefined
       ? {}
@@ -410,6 +410,13 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
         ),
       ),
   });
+
+  // The draft knows nothing of usage limits; a usage check leaves them in the managed snapshot.
+  const getSnapshot = Effect.zipWith(draftSnapshot, managed.getSnapshot, (draft, managedSnapshot) =>
+    managedSnapshot.usageLimits === undefined
+      ? draft
+      : { ...draft, usageLimits: managedSnapshot.usageLimits },
+  );
 
   const onSessionStarted = Effect.fn("AntigravityProvider.onSessionStarted")(function* (
     started: AcpSessionRuntime.AcpSessionRuntimeStartResult,
