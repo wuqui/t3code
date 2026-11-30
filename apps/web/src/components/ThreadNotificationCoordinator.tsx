@@ -28,7 +28,7 @@ import { isWindowsPlatform } from "../lib/utils";
 import { selectActiveRightPanelSurface, useRightPanelStore } from "../rightPanelStore";
 import { environmentSummaries } from "../state/presentation";
 import { environmentShell } from "../state/shell";
-import { environmentThreadShells } from "../state/threads";
+import { environmentThreadDetails, environmentThreadShells } from "../state/threads";
 import {
   hasDesktopNotifications,
   hasNotificationSound,
@@ -58,6 +58,9 @@ import {
 import { useUiStateStore } from "../uiStateStore";
 import { environmentProjects } from "../state/projects";
 import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
+
+// Long enough for a thread's request details to arrive, short enough to still feel immediate.
+const APPROVAL_DETAIL_WAIT_MS = 1_500;
 
 interface NotificationState extends ThreadNotificationObservation {
   readonly raw: OrchestrationV2ThreadShell;
@@ -255,6 +258,37 @@ export function startThreadNotifications(
   // leaves an empty banner with no click target. Let the user open or dismiss it.
   const clearOnFocus = macDesktop ? clearBadge : clearPending;
 
+  /**
+   * What an approval asks, for its notification: the thread's request details arrive after the
+   * thread reports the approval, so this waits briefly for them and gives up without them.
+   */
+  const approvalDetail = (environmentId: EnvironmentId, threadId: ThreadId) =>
+    new Promise<string | null>((resolve) => {
+      let done = false;
+      let unsubscribe = () => {};
+      const finish = (detail: string | null) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        queueMicrotask(() => unsubscribe());
+        resolve(detail);
+      };
+      const timer = setTimeout(() => finish(null), APPROVAL_DETAIL_WAIT_MS);
+      unsubscribe = registry.subscribe(
+        environmentThreadDetails.pendingRequestsAtom({ environmentId, threadId }),
+        (requests) => {
+          const approval = requests?.approvals[0];
+          if (approval !== undefined) {
+            finish(
+              [approval.detail, approval.appName].find((text) => text?.trim()) ??
+                approval.requestKind,
+            );
+          }
+        },
+        { immediate: true },
+      );
+    });
+
   const present = (
     environmentId: EnvironmentId,
     state: NotificationState,
@@ -262,6 +296,30 @@ export function startThreadNotifications(
     m: MessageResolver,
   ) => {
     const { thread, status } = state;
+    const body = thread.title;
+    // Which thread asks, then what it asks, once its request details arrive.
+    const withDetail = (shown: { toastId?: ToastId; notification?: Notification }) => {
+      if (kind !== "input" || status !== "approval") return;
+      void approvalDetail(environmentId, thread.id).then((detail) => {
+        if (detail === null) return;
+        const detailed = `${thread.title}: ${detail.slice(0, 160)}`;
+        if (shown.toastId !== undefined)
+          toastManager.update(shown.toastId, { description: detailed });
+        const notification = shown.notification;
+        if (
+          notification === undefined ||
+          pending.get(threadNotificationTag(environmentId, thread.id))?.notification !==
+            notification
+        )
+          return;
+        try {
+          // Replaces the shown notification: by its tag, or through trackNotification on desktop.
+          showNotification(notification.title, detailed);
+        } catch {
+          // Keep the first notification.
+        }
+      });
+    };
     if (
       !inProjectScope(environmentId, thread) ||
       registry
@@ -314,7 +372,7 @@ export function startThreadNotifications(
         onRemove: (): void => forgetToast(toastKey, toastId),
         type: kind === "completion" ? "success" : status === "failed" ? "error" : "warning",
         title,
-        description: thread.title,
+        description: body,
         data: {
           hideCopyButton: true,
           leadingIcon:
@@ -340,6 +398,7 @@ export function startThreadNotifications(
         },
       });
       openToasts.set(toastKey, [...(openToasts.get(toastKey) ?? []), toastId]);
+      withDetail({ toastId });
       return;
     }
     if (
@@ -351,9 +410,9 @@ export function startThreadNotifications(
       return;
     const windows = isWindowsPlatform(navigator.platform);
     const tag = threadNotificationTag(environmentId, thread.id);
-    try {
-      const notification = new Notification(title, {
-        body: thread.title,
+    const showNotification = (notificationTitle: string, notificationBody: string) => {
+      const notification = new Notification(notificationTitle, {
+        body: notificationBody,
         // Closing the previous banner must not withdraw its replacement with the same native ID.
         tag: windows || macDesktop ? `${tag}-${(notificationSequence += 1)}` : tag,
         silent: true,
@@ -369,6 +428,10 @@ export function startThreadNotifications(
         void window.desktopBridge?.revealWindow().catch(() => undefined);
         openThread();
       });
+      return notification;
+    };
+    try {
+      withDetail({ notification: showNotification(title, body) });
     } catch {
       // Some browsers expose Notification but reject desktop presentation.
     }

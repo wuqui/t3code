@@ -21,7 +21,8 @@ import { InlineButton } from "../ui/button";
 import { ComposerPendingApprovalActions } from "./ComposerPendingApprovalActions";
 import { PushHooksApprovalDetails } from "./PushHooksApprovalDetails";
 
-function ChildApproval({
+/** One open approval of another thread, answered from here. */
+export function ThreadApprovalCard({
   entry,
   onOpenThread,
 }: {
@@ -120,7 +121,7 @@ export function ChildThreadApprovals({
   return (
     <div className="mb-2 flex max-h-80 flex-col gap-2 overflow-auto">
       {approvals.map((entry) => (
-        <ChildApproval
+        <ThreadApprovalCard
           key={JSON.stringify([
             entry.thread.environmentId,
             entry.thread.threadId,
