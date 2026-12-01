@@ -2239,6 +2239,30 @@ code {
   display: inline;
 }
 
+/* Thread and other context chips in prose get the same inline-level layout as file links. Chips
+   with an action button, like audio players, keep their flex layout. */
+.chat-markdown
+  :has(> [data-slot="context-chip-label"]):not(:has(> [data-slot="context-chip-action"])) {
+  display: inline-block;
+  overflow-x: clip;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-markdown
+  :has(> [data-slot="context-chip-label"]):not(:has(> [data-slot="context-chip-action"]))
+  > :not([data-slot="context-chip-label"]) {
+  display: inline-block;
+  margin-inline-end: 0.2em;
+  vertical-align: -0.125em;
+}
+
+.chat-markdown
+  :has(> [data-slot="context-chip-label"]):not(:has(> [data-slot="context-chip-action"]))
+  > [data-slot="context-chip-label"] {
+  display: inline;
+}
+
 /* File links and context chips own their color and focus ring. */
 .chat-markdown a:not(.chat-markdown-file-link, :has([data-slot="context-chip-label"])) {
   color: var(--info-foreground);
