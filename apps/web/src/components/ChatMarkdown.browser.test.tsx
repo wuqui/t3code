@@ -882,10 +882,16 @@ describe("ChatMarkdown inline code selection", () => {
     expect(window.getSelection()?.toString()).toBe("fenced");
   });
 
-  it("selects the whole line on triple-click beside a favicon link or a file chip", async () => {
+  it("selects the whole line on triple-click beside a favicon link, a file chip or a thread chip", async () => {
     setup();
     await using screen = await renderText(
-      "Before [docs](https://example.com/docs) after words\n\nBefore [App.tsx](/tmp/project/src/App.tsx) after words",
+      "Before [docs](https://example.com/docs) after words\n\nBefore [App.tsx](/tmp/project/src/App.tsx) after words\n\nBefore [Backups](t3-thread://v2/environment/backups-thread) after words",
+      {
+        threadRef: {
+          environmentId: EnvironmentId.make("environment"),
+          threadId: ThreadId.make("thread"),
+        },
+      },
     );
     const tripleClickWord = async (paragraph: HTMLElement, word: string) => {
       const text = [...paragraph.childNodes].find((node) => node.textContent?.includes(word))!;
@@ -905,7 +911,8 @@ describe("ChatMarkdown inline code selection", () => {
     };
 
     const paragraphs = screen.container.querySelectorAll("p");
-    expect(paragraphs).toHaveLength(2);
+    expect(paragraphs).toHaveLength(3);
+    expect(paragraphs[2]!.querySelector('[data-slot="context-chip-label"]')).not.toBeNull();
     const selections = [];
     const lines = [];
     for (const paragraph of paragraphs) {
