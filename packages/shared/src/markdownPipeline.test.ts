@@ -708,6 +708,11 @@ it.each([["default", CHAT_MARKDOWN_REMARK_PLUGINS]] as const)(
     ]);
     expect(links(`[notes](${path}) and \`${path}\``)).toEqual([path]);
     expect(links(`\`\`\`\n${path}\n\`\`\``)).toEqual([]);
+    expect(
+      links(
+        "See [AI & ML - Lab](/Users/me/jobs/AI & ML - Lab.md), [x](/usr/bin/a b) and `[y](/tmp/a b.md)`",
+      ),
+    ).toEqual(["/Users/me/jobs/AI%20&%20ML%20-%20Lab.md"]);
   },
 );
 

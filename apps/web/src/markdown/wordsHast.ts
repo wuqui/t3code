@@ -766,10 +766,10 @@ const link = (href: string, label: string, properties: Element["properties"] = {
 function linkText(value: string, walk: Walk): ElementContent[] | null {
   let parts: ElementContent[] = [];
   let offset = 0;
-  for (const { index, path } of absoluteFilePathMatches(value)) {
+  for (const { index, length, path, label } of absoluteFilePathMatches(value)) {
     if (index > offset) parts.push({ type: "text", value: value.slice(offset, index) });
-    parts.push(link(path, path));
-    offset = index + path.length;
+    parts.push(link(path.replaceAll(" ", "%20"), label));
+    offset = index + length;
   }
   if (offset < value.length) parts.push({ type: "text", value: value.slice(offset) });
   const autolinks = walk.options.extensions.changeRequest?.autolinks;

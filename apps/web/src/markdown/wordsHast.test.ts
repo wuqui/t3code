@@ -56,6 +56,10 @@ const CASES: ReadonlyArray<readonly [markdown: string, html: string]> = [
     '<p dir="ltr">Open <a href="./a.ts">a.ts</a> and <span class="has-[[data-slot=context-chip-label]]:whitespace-nowrap"><a href="/Users/me/b.ts:3">/Users/me/b.ts:3</a>.</span> Run <span class="has-[[data-slot=context-chip-label]]:whitespace-nowrap"><code data-inline-code="" dir="ltr">src/b.ts</code>.</span></p>',
   ],
   [
+    "[AI & ML - Lab](/Users/me/jobs/AI & ML - Lab.md) beside /Users/me/a.b c.md",
+    '<p dir="ltr"><a href="/Users/me/jobs/AI%20&#x26;%20ML%20-%20Lab.md">AI &#x26; ML - Lab</a> beside <a href="/Users/me/a.b">/Users/me/a.b</a> c.md</p>',
+  ],
+  [
     'Read :codex-file-citation[a.ts]{path="src/a.ts" line_range_start="3"} and [x :codex-file-citation[b]{path="b.ts"}](u).',
     '<p dir="ltr">Read <a href="src/a.ts#L3">a.ts</a> and <span class="has-[[data-slot=context-chip-label]]:whitespace-nowrap"><a href="u">x :codex-file-citation[b]{path="b.ts"}</a>.</span></p>',
   ],

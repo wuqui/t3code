@@ -438,14 +438,15 @@ function transformNativeMarkdown(
     ) {
       const start = node.position.start.offset;
       const raw = source.slice(start, node.position.end.offset);
-      for (const { index, path } of absoluteFilePathMatches(raw)) {
+      for (const { index, length, path, label } of absoluteFilePathMatches(raw)) {
         // Source offsets stay valid for paths whose own text needs no Markdown decoding.
         if (raw !== node.value && /[\\&]/.test(path)) continue;
         const escaped = path.replace(/[\\[\]&]/g, "\\$&");
         const edit = {
           start: start + index,
-          end: start + index + path.length,
-          content: `[${escaped}](<${escaped}>)`,
+          end: start + index + length,
+          // A spaced `[label](path)` keeps its label as written.
+          content: `[${label === path ? escaped : label}](<${escaped}>)`,
         };
         edits.push(edit);
         fileEdits.push(edit);
