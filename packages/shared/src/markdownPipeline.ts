@@ -576,10 +576,14 @@ function remarkLinkAbsoluteFilePaths(): Transformer<Root> {
         }
         const parts: PhrasingContent[] = [];
         let offset = 0;
-        for (const { index, path } of absoluteFilePathMatches(child.value)) {
+        for (const { index, length, path, label } of absoluteFilePathMatches(child.value)) {
           if (index > offset) parts.push({ type: "text", value: child.value.slice(offset, index) });
-          parts.push({ type: "link", url: path, children: [{ type: "text", value: path }] });
-          offset = index + path.length;
+          parts.push({
+            type: "link",
+            url: path.replaceAll(" ", "%20"),
+            children: [{ type: "text", value: label }],
+          });
+          offset = index + length;
         }
         if (offset === 0) return [child];
         if (offset < child.value.length)

@@ -1024,10 +1024,40 @@ export function scriptPunctuationAfterAscii(text: string): number {
   return index > 0 && SCRIPT_PUNCTUATION.test(text.charAt(index)) ? index : -1;
 }
 
+// Agents link files whose paths have spaces without CommonMark's `<…>`, which leaves
+// `[label](/a b.md)` as text.
+const SPACED_FILE_LINK_PATTERN = /\[([^[\]\n]+)\]\(([^()<>\n]* [^()<>\n]*)\)/g;
+
+export interface AbsoluteFilePathMatch {
+  readonly index: number;
+  /** The matched text's length: the path, or the whole `[label](path)`. */
+  readonly length: number;
+  readonly path: string;
+  readonly label: string;
+}
+
 // Bare prose paths need a filesystem root or a position, so `/api/users.json` stays a route,
 // and a file-shaped last segment.
-export function absoluteFilePathMatches(text: string): Array<{ index: number; path: string }> {
-  const paths: Array<{ index: number; path: string }> = [];
+export function absoluteFilePathMatches(text: string): AbsoluteFilePathMatch[] {
+  const links: AbsoluteFilePathMatch[] = [];
+  for (const match of text.matchAll(SPACED_FILE_LINK_PATTERN)) {
+    const path = match[2]!;
+    // The link syntax already marks a path, so any absolute one naming a file counts.
+    const basename = path
+      .replace(POSITION_SUFFIX_PATTERN, "")
+      .split(PATH_SEPARATOR_PATTERN)
+      .at(-1)!;
+    if (
+      !SPACED_ABSOLUTE_PATH_ROOT_PATTERN.test(path) ||
+      (basename !== "" &&
+        !FILE_EXTENSION_PATTERN.test(basename) &&
+        !EXTENSIONLESS_FILE_NAMES.has(basename)) ||
+      !parseMarkdownFileLink(path)
+    )
+      continue;
+    links.push({ index: match.index, length: match[0].length, path, label: match[1]! });
+  }
+  const paths: AbsoluteFilePathMatch[] = [];
   for (const match of text.matchAll(/(^|[\s(["'])(\/[^\s<>"'`]+)/g)) {
     const cut = scriptPunctuationAfterAscii(match[2]!);
     const source = cut > 0 ? match[2]!.slice(0, cut) : match[2]!;
@@ -1064,9 +1094,12 @@ export function absoluteFilePathMatches(text: string): Array<{ index: number; pa
     )
       continue;
     if (!parseMarkdownFileLink(path)) continue;
-    paths.push({ index: match.index + match[1]!.length, path });
+    const index = match.index + match[1]!.length;
+    if (links.some((link) => index < link.index + link.length && link.index < index + path.length))
+      continue;
+    paths.push({ index, length: path.length, path, label: path });
   }
-  return paths;
+  return [...links, ...paths].sort((a, b) => a.index - b.index);
 }
 
 // A drive path that has not reached whitespace yet: `C:`, `C:\Users\me`, `C:/work`.

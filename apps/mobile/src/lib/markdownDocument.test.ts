@@ -40,3 +40,11 @@ describe("a leading byte-order mark", () => {
     expect(render(`${BOM}${markdown}`)).toBe(`${BOM}${render(markdown)}`);
   });
 });
+
+describe("prose file links", () => {
+  it("links a file whose written destination has spaces without angle brackets", () => {
+    expect(render("See [AI & ML](/Users/me/AI & ML.md) now")).toBe(
+      "See [AI & ML](</Users/me/AI \\& ML.md>) now",
+    );
+  });
+});

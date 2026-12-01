@@ -147,6 +147,10 @@ const CASES: ReadonlyArray<readonly [markdown: string, html: string]> = [
     '<p dir="ltr">Open <a href="./a.ts">a.ts</a> and <span class="has-[[data-slot=context-chip-label]]:whitespace-nowrap"><a href="/Users/me/b.ts:3">/Users/me/b.ts:3</a>.</span> Run <span class="has-[[data-slot=context-chip-label]]:whitespace-nowrap"><code data-inline-code="" dir="ltr">src/b.ts</code>.</span></p>',
   ],
   [
+    "[AI & ML - Lab](/Users/me/jobs/AI & ML - Lab.md) beside /Users/me/a.b c.md",
+    '<p dir="ltr"><a href="/Users/me/jobs/AI%20&#x26;%20ML%20-%20Lab.md">AI &#x26; ML - Lab</a> beside <a href="/Users/me/a.b">/Users/me/a.b</a> c.md</p>',
+  ],
+  [
     "[a](CURSOR://file/Users/me/a.md:3) [b](vscode://file/C:/a.ts) [c](cursor://anysphere.x/p)",
     '<p dir="ltr"><a href="cursor://file/Users/me/a.md:3">a</a> <a href="vscode://file/C:/a.ts">b</a> <a href="cursor://anysphere.x/p">c</a></p>',
   ],
