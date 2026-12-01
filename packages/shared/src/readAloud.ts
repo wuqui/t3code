@@ -558,10 +558,13 @@ function speechOf(
       const at = text.sources[index];
       return at === undefined || at === ADDED ? undefined : at;
     };
-    for (const { index, path } of absoluteFilePathMatches(text.text, words.windowsDrivePaths)) {
+    for (const { index, length, path } of absoluteFilePathMatches(
+      text.text,
+      words.windowsDrivePaths,
+    )) {
       const file = spokenFile(path);
       if (!file) continue;
-      const end = index + path.length;
+      const end = index + length;
       const last = source(end - 1);
       parts.push(
         sayText(

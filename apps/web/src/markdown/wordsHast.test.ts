@@ -70,6 +70,10 @@ const CASES: ReadonlyArray<readonly [markdown: string, html: string]> = [
     '<p dir="ltr"><a href="src/a.ts:3">a.ts</a> and <a href="~/work/notes.md:3">notes</a> and <a href="./%5C%5Chost%5Cshare%5Ca.ts:3">share</a> and <a href="./notes%5C100%.md:3">n</a></p>',
   ],
   [
+    "[AI & ML - Lab](/Users/me/jobs/AI & ML - Lab.md) beside /Users/me/a.b c.md",
+    '<p dir="ltr"><a href="/Users/me/jobs/AI%20&#x26;%20ML%20-%20Lab.md">AI &#x26; ML - Lab</a> beside <a href="/Users/me/a.b">/Users/me/a.b</a> c.md</p>',
+  ],
+  [
     'Read :codex-file-citation[a.ts]{path="src/a.ts" line_range_start="3"} and [x :codex-file-citation[b]{path="b.ts"}](u).',
     '<p dir="ltr">Read <a href="src/a.ts#L3">a.ts</a> and <span class="has-[[data-slot=context-chip-label]]:whitespace-nowrap"><a href="u">x :codex-file-citation[b]{path="b.ts"}</a>.</span></p>',
   ],

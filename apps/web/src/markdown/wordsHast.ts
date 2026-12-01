@@ -982,18 +982,18 @@ function linkText(value: string, walk: Walk): ElementContent[] | null {
   let parts: ElementContent[] = [];
   let offset = 0;
   const paths = walk.options.localFileLinks === false ? [] : absoluteFilePathMatches(value);
-  for (const { index, path, href, isDrivePath } of paths) {
+  for (const { index, length, label, path, href, isDrivePath } of paths) {
     if (index > offset) parts.push({ type: "text", value: value.slice(offset, index) });
     // A drive path links as a Markdown link to it does; ChatMarkdown keeps it text on a host
     // that cannot open drive paths.
     parts.push(
       link(
         isWindowsDrivePath(path) ? driveFileUrl(href) : href,
-        path,
+        label,
         isDrivePath ? { dataBareDrivePath: "" } : {},
       ),
     );
-    offset = index + path.length;
+    offset = index + length;
   }
   if (offset < value.length) parts.push({ type: "text", value: value.slice(offset) });
   const autolinks = walk.options.extensions.changeRequest?.autolinks;

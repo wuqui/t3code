@@ -333,16 +333,17 @@ function remarkLinkAbsoluteFilePaths(): Transformer<Root> {
         }
         const parts: PhrasingContent[] = [];
         let offset = 0;
-        for (const { index, path, href, isDrivePath } of absoluteFilePathMatches(child.value)) {
+        for (const match of absoluteFilePathMatches(child.value)) {
+          const { index, length, label, href, isDrivePath } = match;
           if (index > offset) parts.push({ type: "text", value: child.value.slice(offset, index) });
           parts.push({
             type: "link",
             url: href,
-            children: [{ type: "text", value: path }],
+            children: [{ type: "text", value: label }],
             // Chat keeps a prose `C:\x` as text on a host that cannot open drive paths.
             ...(isDrivePath ? { data: { hProperties: { dataBareDrivePath: "" } } } : {}),
           });
-          offset = index + path.length;
+          offset = index + length;
         }
         if (offset === 0) return [child];
         if (offset < child.value.length)

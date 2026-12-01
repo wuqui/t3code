@@ -97,3 +97,11 @@ describe("ruby annotations inside emphasis", () => {
     expect(render(markdown)).toBe(expected);
   });
 });
+
+describe("prose file links", () => {
+  it("links a file whose written destination has spaces without angle brackets", () => {
+    expect(render("See [AI & ML](/Users/me/AI & ML.md) now")).toBe(
+      "See [AI & ML](</Users/me/AI%20\\&%20ML.md>) now",
+    );
+  });
+});

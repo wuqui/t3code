@@ -1399,8 +1399,47 @@ function bareFilePathBeforeDash(source: string): string | null {
   return path;
 }
 
+// Agents link files whose paths have spaces without CommonMark's `<…>`, which leaves
+// `[label](/a b.md)` as text.
+const SPACED_FILE_LINK_PATTERN = /\[([^[\]\n]+)\]\(([^()<>\n]* [^()<>\n]*)\)/g;
+
+function spacedFileLinkMatches(text: string, windowsDrivePaths?: boolean): AbsoluteFilePathMatch[] {
+  const links: AbsoluteFilePathMatch[] = [];
+  for (const match of text.matchAll(SPACED_FILE_LINK_PATTERN)) {
+    const path = match[2]!;
+    const isDrivePath = isWindowsDrivePath(path);
+    // The link syntax already marks a path, so any absolute one naming a file counts.
+    const basename = path
+      .replace(POSITION_SUFFIX_PATTERN, "")
+      .split(PATH_SEPARATOR_PATTERN)
+      .at(-1)!;
+    if (
+      (isDrivePath && windowsDrivePaths === false) ||
+      !SPACED_ABSOLUTE_PATH_ROOT_PATTERN.test(path) ||
+      (basename !== "" &&
+        !FILE_EXTENSION_PATTERN.test(basename) &&
+        !EXTENSIONLESS_FILE_NAMES.has(basename)) ||
+      !parseMarkdownFileLink(path)
+    )
+      continue;
+    links.push({
+      index: match.index,
+      length: match[0].length,
+      label: match[1]!,
+      path,
+      href: path.replaceAll("%", "%25").replaceAll(" ", "%20"),
+      isDrivePath,
+    });
+  }
+  return links;
+}
+
 export interface AbsoluteFilePathMatch {
   readonly index: number;
+  /** The matched text's length: the path, or the whole `[label](path)`. */
+  readonly length: number;
+  /** The path itself, or the label of a `[label](path)`. */
+  readonly label: string;
   /** The path or `file:///` URL as written. */
   readonly path: string;
   /** `path` as a link destination, percent-encoded. */
@@ -1420,6 +1459,7 @@ export function absoluteFilePathMatches(
   if (!text.includes("/") && (windowsDrivePaths === false || !text.includes("\\"))) {
     return [];
   }
+  const links = spacedFileLinkMatches(text, windowsDrivePaths);
   const paths: AbsoluteFilePathMatch[] = [];
   const pattern = windowsDrivePaths === false ? BARE_ABSOLUTE_PATH : BARE_ABSOLUTE_OR_DRIVE_PATH;
   for (const match of text.matchAll(pattern)) {
@@ -1436,15 +1476,21 @@ export function absoluteFilePathMatches(
       isUrl ? stripSlashPrefixedWindowsDrive(path.slice(FILE_URL_PREFIX.length)) : path,
     );
     if (isDrivePath && windowsDrivePaths === false) continue;
+    const index = match.index + match[1]!.length;
+    if (links.some((link) => index < link.index + link.length && link.index < index + path.length))
+      continue;
     paths.push({
-      index: match.index + match[1]!.length,
+      index,
+      length: path.length,
+      label: path,
       path,
       // Only a URL holds escapes: `%20` in a plain path is part of the file's name.
       href: isUrl ? path : path.replaceAll("%", "%25"),
       isDrivePath,
     });
   }
-  return paths;
+  if (links.length === 0) return paths;
+  return [...links, ...paths].sort((a, b) => a.index - b.index);
 }
 
 // A drive path that has not reached whitespace yet: `C:`, `C:\Users\me`, `C:/work`.

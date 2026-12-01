@@ -604,15 +604,17 @@ function transformNativeMarkdown(
     ) {
       const start = node.position.start.offset;
       const raw = source.slice(start, node.position.end.offset);
-      for (const { index, path, href } of absoluteFilePathMatches(raw, drivePaths)) {
+      for (const match of absoluteFilePathMatches(raw, drivePaths)) {
+        const { index, length, label, path, href } = match;
         // Source offsets stay valid for paths whose own text needs no Markdown decoding. A drive
         // path's `\` is a separator, never an escape.
         if (raw !== node.value && (isWindowsDrivePath(path) ? /&/ : /[\\&]/).test(path)) continue;
         const escape = (text: string) => text.replace(/[\\[\]&]/g, "\\$&");
         const edit = {
           start: start + index,
-          end: start + index + path.length,
-          content: `[${escape(path)}](<${escape(href)}>)`,
+          end: start + index + length,
+          // A spaced `[label](path)` keeps its label as written.
+          content: `[${label === path ? escape(path) : label}](<${escape(href)}>)`,
         };
         edits.push(edit);
         fileEdits.push(edit);
