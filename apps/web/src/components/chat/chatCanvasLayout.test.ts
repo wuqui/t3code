@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { resolveChatCanvasLayout, type ChatCanvasPreview } from "./chatCanvasLayout";
 import { resizePreviewMiniPlayer } from "../preview/previewMiniPlayerLayout";
-import {
-  resolveThreadDetailsCardDensity,
-  resolveThreadDetailsCardLayout,
-} from "./threadDetailsCardLayout";
+import { resolveThreadDetailsCardLayout } from "./threadDetailsCardLayout";
 
 const preview: ChatCanvasPreview = {
   key: "browser:one",
@@ -254,7 +251,7 @@ describe("chat canvas layout", () => {
     expect(layout(532)).toEqual(narrowed);
   });
   it.each(["west", "north"] as const)(
-    "folds the card before moving a %s resize beside it",
+    "shortens the card before moving a %s resize beside it",
     (direction) => {
       const container = { width: 1584, height: 988 };
       const source = { width: 1000, height: 1523 };
@@ -280,31 +277,29 @@ describe("chat canvas layout", () => {
           },
         });
       };
-      const density = (result: ReturnType<typeof layout>) => {
+      const cardHeight = (result: ReturnType<typeof layout>) => {
         const card = resolveThreadDetailsCardLayout({
           container,
           lane: { padding: 48, minChatWidth: 640 },
           frame: result.frame,
           overlapsDetailsCard: result.overlapsDetailsCard,
         });
-        return card
-          ? resolveThreadDetailsCardDensity(card.height, { full: 327, compact: 182 })
-          : "hidden";
+        return card ? card.height : "hidden";
       };
-      expect(density(layout(400))).toBe("full");
+      expect(cardHeight(layout(400))).toBe(964);
       const compact = layout(460);
       expect(compact.frame!.x + compact.frame!.width).toBe(1572);
       expect(compact.frame!.width).toBe(460);
       expect(compact.chat.left).toBe(364);
       expect(compact.overlapsDetailsCard).toBe(true);
-      expect(density(compact)).toBe("compact");
+      expect(cardHeight(compact)).toBe(251);
       expectClear(compact);
-      expect(density(layout(500))).toBe("compact");
-      expect(density(layout(520))).toBe("essential");
-      expect(density(layout(540))).toBe("hidden");
+      expect(cardHeight(layout(500))).toBe(190);
+      expect(cardHeight(layout(520))).toBe(160);
+      expect(cardHeight(layout(540))).toBe("hidden");
       expect(layout(600).frame!.width).toBe(600);
       expect(layout(460)).toEqual(compact);
-      expect(density(layout(400))).toBe("full");
+      expect(cardHeight(layout(400))).toBe(964);
     },
   );
   it("requests card folding only when no full-card slot fits and keeps the composer clear", () => {
