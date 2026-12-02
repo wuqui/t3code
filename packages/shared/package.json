@@ -335,6 +335,10 @@
       "types": "./src/promptLinks.ts",
       "import": "./src/promptLinks.ts"
     },
+    "./threadFileLinks": {
+      "types": "./src/threadFileLinks.ts",
+      "import": "./src/threadFileLinks.ts"
+    },
     "./threadLinks": {
       "types": "./src/threadLinks.ts",
       "import": "./src/threadLinks.ts"

@@ -94,8 +94,10 @@ import React, {
 } from "react";
 import { parseAssistantCitationHref } from "@t3tools/shared/assistantCitations";
 import { parseComposerContextHref } from "@t3tools/shared/composerContextReferences";
+import { parseThreadFileLinkHref } from "@t3tools/shared/threadFileLinks";
 import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
 import { AssistantCitationEmbed } from "./chat/AssistantCitationChip";
+import { MarkdownThreadFileLink } from "./chat/MarkdownThreadFileLink";
 import { MarkdownThreadLink } from "./chat/MarkdownThreadLink";
 import { artifactTemplateFromHastProperties } from "@t3tools/shared/codexArtifactTemplates";
 import {
@@ -452,6 +454,7 @@ function markdownUrlTransform(href: string) {
   if (parseAssistantCitationHref(href)) return href;
   if (parseComposerContextHref(href)) return href;
   if (parseThreadLinkHref(href)) return href;
+  if (parseThreadFileLinkHref(href)) return href;
   if (isWindowsDrivePathHref(href)) return href;
   if (isLocalEditorFileHref(href)) return href;
   if (parseMarkdownSandboxFileLink(href)) return href;
@@ -1321,6 +1324,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
       imageBaseDir,
       markdownFileLinkMetaByHref,
       threadRef,
+      resolvedTheme,
       openMarkdownMedia,
       openChangeRequestLink,
       openIssueLink,
@@ -1347,6 +1351,23 @@ const CHAT_MARKDOWN_COMPONENTS = {
     const trailing = after !== undefined && CITATION_ENDS_BLOCK.test(text.slice(after));
     if (citation) {
       return <AssistantCitationEmbed citation={citation} leading={leading} trailing={trailing} />;
+    }
+    const threadFileLink = href ? parseThreadFileLinkHref(href) : null;
+    if (threadFileLink && href) {
+      const written = hastPlainTextDeep(node);
+      const start = node?.position?.start.offset;
+      const end = node?.position?.end.offset;
+      const source = start !== undefined && end !== undefined ? text.slice(start, end) : "";
+      return (
+        <MarkdownThreadFileLink
+          link={threadFileLink}
+          href={href}
+          label={written && parseThreadFileLinkHref(written) === null ? written : null}
+          threadRef={threadRef}
+          copyMarkdown={source.startsWith("[") ? source : `<${href}>`}
+          theme={resolvedTheme}
+        />
+      );
     }
     const threadLink = href ? parseThreadLinkHref(href) : null;
     if (threadLink) {

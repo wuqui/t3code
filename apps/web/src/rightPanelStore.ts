@@ -70,6 +70,9 @@ export type RightPanelSurface =
       revealLine: number | null;
       revealRequestId: number;
       attachment?: ChatFileAttachment;
+      /** A file on another machine, read from there with `root`, its folder, as the workspace. */
+      environmentId?: EnvironmentId;
+      root?: string;
       /** Deepest workspace path retained for navigating back down after moving up. */
       folderTrail?: string;
     }
@@ -198,7 +201,12 @@ interface RightPanelStoreState {
   openDevice: (ref: ScopedThreadRef, target: DeviceTabTarget, automatic?: boolean) => void;
   renameDevice: (ref: ScopedThreadRef, surfaceId: string, title: string) => void;
   openBrowser: (ref: ScopedThreadRef, tabId: string | null) => void;
-  openFile: (ref: ScopedThreadRef, relativePath: string, line?: number) => void;
+  openFile: (
+    ref: ScopedThreadRef,
+    relativePath: string,
+    line?: number,
+    environmentId?: EnvironmentId,
+  ) => void;
   /** Moves in place; "" opens the root explorer. folderTrail keeps the return path; keepSource opens beside the source. */
   navigateFolder: (
     ref: ScopedThreadRef,
@@ -313,13 +321,24 @@ const fileSurface = (
   relativePath: string,
   revealLine: number | null,
   revealRequestId: number,
+  remote?: { readonly environmentId: EnvironmentId; readonly root: string },
 ): RightPanelSurface => ({
-  id: `file:${relativePath}`,
+  id:
+    remote === undefined ? `file:${relativePath}` : `file:@${remote.environmentId}:${relativePath}`,
   kind: "file",
   relativePath,
   revealLine,
   revealRequestId,
+  ...(remote === undefined ? {} : { environmentId: remote.environmentId, root: remote.root }),
 });
+
+/** The folder holding an absolute path, as a remote file surface's workspace. */
+const parentFolder = (path: string) => {
+  const end = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+  if (end <= 0) return path.slice(0, 1);
+  const folder = path.slice(0, end);
+  return /^[A-Za-z]:$/.test(folder) ? `${folder}/` : folder;
+};
 
 const attachmentSurface = (attachment: ChatFileAttachment): RightPanelSurface => ({
   id: `attachment:${attachment.id}`,
@@ -631,6 +650,14 @@ export function migratePersistedRightPanelState(persistedState: unknown): {
                       surface = rest;
                     }
                     if (surface.kind === "file") {
+                      if (
+                        ("environmentId" in surface || "root" in surface) &&
+                        (typeof surface.environmentId !== "string" ||
+                          typeof surface.root !== "string")
+                      ) {
+                        const { environmentId: _environment, root: _root, ...rest } = surface;
+                        surface = rest;
+                      }
                       const revealLine =
                         typeof surface.revealLine === "number" &&
                         Number.isFinite(surface.revealLine)
@@ -1008,7 +1035,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             ),
           }));
         }),
-      openFile: (ref, requestedPath, line) =>
+      openFile: (ref, requestedPath, line, environmentId) =>
         set((state) =>
           userAction(state, scopedThreadKey(ref), (current) => {
             if (requestedPath === ".") {
@@ -1021,15 +1048,17 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             const withoutStandaloneExplorer = current.surfaces.filter(
               (surface) => surface.kind !== "files",
             );
-            const surfaceId = `file:${relativePath}` as const;
-            const existing = withoutStandaloneExplorer.find(
-              (surface): surface is Extract<RightPanelSurface, { kind: "file" }> =>
-                surface.id === surfaceId && surface.kind === "file",
-            );
             const surface = fileSurface(
               relativePath,
               normalizeRevealLine(line),
               ++lastFileRevealRequestId,
+              environmentId === undefined || environmentId === ref.environmentId
+                ? undefined
+                : { environmentId, root: parentFolder(relativePath) },
+            );
+            const existing = withoutStandaloneExplorer.find(
+              (entry): entry is Extract<RightPanelSurface, { kind: "file" }> =>
+                entry.id === surface.id && entry.kind === "file",
             );
             return {
               ...current,
@@ -1048,12 +1077,24 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
           userAction(state, scopedThreadKey(ref), (current) => {
             const index = current.surfaces.findIndex((surface) => surface.id === surfaceId);
             if (index < 0) return current;
+            const source = current.surfaces[index]!;
             const trail = folderTrail === relativePath ? {} : { folderTrail };
             const target: RightPanelSurface =
               relativePath === ""
                 ? { ...singletonSurface("files"), ...trail }
-                : { ...fileSurface(relativePath, null, 1), ...trail };
-            const source = current.surfaces[index]!;
+                : {
+                    ...fileSurface(
+                      relativePath,
+                      null,
+                      1,
+                      source.kind === "file" &&
+                        source.environmentId !== undefined &&
+                        source.root !== undefined
+                        ? { environmentId: source.environmentId, root: source.root }
+                        : undefined,
+                    ),
+                    ...trail,
+                  };
             const existing = current.surfaces.some(
               (surface, i) => i !== index && surface.id === target.id,
             );
@@ -1303,7 +1344,9 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             const surfaces = current.surfaces.filter(
               (surface) =>
                 surface.kind !== "files" &&
-                (surface.kind !== "file" || surface.attachment !== undefined),
+                (surface.kind !== "file" ||
+                  surface.attachment !== undefined ||
+                  surface.environmentId !== undefined),
             );
             if (surfaces.length === current.surfaces.length) return current;
             const activeStillExists = surfaces.some(

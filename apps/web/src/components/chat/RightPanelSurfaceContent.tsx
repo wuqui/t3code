@@ -11,6 +11,7 @@ import type {
   ThreadPullRequestLink,
 } from "@t3tools/contracts";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { resolveWorkspaceFilePath } from "@t3tools/shared/path";
 import { lazy, Suspense } from "react";
 import { LinkedThreadPane } from "./LinkedThreadPane";
 import SideThreadPane from "./SideThreadPane";
@@ -37,6 +38,7 @@ const DevicePanel = lazy(() =>
   import("../device/DevicePanel").then((module) => ({ default: module.DevicePanel })),
 );
 const FilePreviewPanel = lazy(() => import("../files/FilePreviewPanel"));
+const NO_EDITORS: ReadonlyArray<EditorId> = [];
 
 type RightPanelTerminalProps = Omit<
   PersistentThreadTerminalPanelProps,
@@ -272,27 +274,49 @@ export function RightPanelSurfaceContent(props: {
     case "file": {
       const files = props.files;
       const attachment = surface.kind === "file" ? surface.attachment : undefined;
-      if (!attachment && (files.projectName === null || !files.workspaceRoot)) return null;
+      const remote =
+        surface.kind === "file" && surface.environmentId !== undefined && surface.root !== undefined
+          ? { environmentId: surface.environmentId, root: surface.root }
+          : null;
+      if (!attachment && !remote && (files.projectName === null || !files.workspaceRoot)) {
+        return null;
+      }
+      const fileEnvironmentId = remote?.environmentId ?? props.environmentId;
+      const cwd = remote?.root ?? files.workspaceRoot ?? "";
       return (
         <Suspense fallback={null}>
           <FilePreviewPanel
-            key={`${props.environmentId}:${
-              attachment ? `attachment:${attachment.id}` : files.workspaceRoot
-            }`}
-            environmentId={props.environmentId}
-            cwd={files.workspaceRoot ?? ""}
-            projectName={files.projectName ?? ""}
-            projectId={files.projectId}
+            key={`${fileEnvironmentId}:${attachment ? `attachment:${attachment.id}` : cwd}`}
+            environmentId={fileEnvironmentId}
+            cwd={cwd}
+            projectName={
+              remote
+                ? (remote.root.split(/[\\/]/).findLast(Boolean) ?? remote.root)
+                : (files.projectName ?? "")
+            }
+            projectId={remote ? undefined : files.projectId}
             threadRef={threadRef}
             composerDraftTarget={props.composerDraftTarget}
             keybindings={props.keybindings}
-            availableEditors={files.availableEditors}
+            availableEditors={remote ? NO_EDITORS : files.availableEditors}
             openInShortcutEnabled={visible}
             relativePath={surface.kind === "file" ? surface.relativePath : null}
             {...(attachment ? { attachment } : {})}
             revealLine={surface.kind === "file" ? (surface.revealLine ?? null) : null}
             revealRequestId={surface.kind === "file" ? surface.revealRequestId : 0}
-            onOpenFile={files.onOpenFile}
+            onOpenFile={
+              remote
+                ? (path) =>
+                    useRightPanelStore
+                      .getState()
+                      .openFile(
+                        threadRef,
+                        resolveWorkspaceFilePath(path, remote.root),
+                        undefined,
+                        remote.environmentId,
+                      )
+                : files.onOpenFile
+            }
             onNavigateFolder={(relativePath, folderTrail, keepSource) =>
               useRightPanelStore
                 .getState()
