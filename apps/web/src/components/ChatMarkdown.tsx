@@ -97,10 +97,12 @@ import React, {
 } from "react";
 import { parseAssistantCitationHref } from "@t3tools/shared/assistantCitations";
 import { parseComposerContextHref } from "@t3tools/shared/composerContextReferences";
+import { parseThreadFileLinkHref } from "@t3tools/shared/threadFileLinks";
 import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
 import { parseWorkflowRunHref } from "@t3tools/shared/workflowRunLinks";
 import { Link } from "@tanstack/react-router";
 import { AssistantCitationEmbed } from "./chat/AssistantCitationChip";
+import { MarkdownThreadFileLink } from "./chat/MarkdownThreadFileLink";
 import { MarkdownThreadLink, threadLinkOrigins } from "./chat/MarkdownThreadLink";
 import { artifactTemplateFromHastProperties } from "@t3tools/shared/codexArtifactTemplates";
 import {
@@ -1640,6 +1642,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
       markdownFileLinkMetaByHref,
       sourceControlContent,
       threadRef,
+      resolvedTheme,
       openMarkdownMedia,
       openChangeRequestLink,
       startDeferredLinkOpen,
@@ -1672,6 +1675,23 @@ const CHAT_MARKDOWN_COMPONENTS = {
     if (citation) {
       return (
         <AssistantCitationEmbed citation={citation} leading={leadsBlock()} trailing={endsBlock()} />
+      );
+    }
+    const threadFileLink = href ? parseThreadFileLinkHref(href) : null;
+    if (threadFileLink && href) {
+      const written = hastPlainTextDeep(node);
+      const start = node?.position?.start.offset;
+      const end = node?.position?.end.offset;
+      const source = start !== undefined && end !== undefined ? text.slice(start, end) : "";
+      return (
+        <MarkdownThreadFileLink
+          link={threadFileLink}
+          href={href}
+          label={written && parseThreadFileLinkHref(written) === null ? written : null}
+          threadRef={threadRef}
+          copyMarkdown={source.startsWith("[") ? source : `<${href}>`}
+          theme={resolvedTheme}
+        />
       );
     }
     const threadLink = href ? parseChatThreadLinkHref(href, environmentId) : null;

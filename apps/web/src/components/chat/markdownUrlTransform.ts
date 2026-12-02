@@ -4,6 +4,7 @@ import {
   isWindowsDrivePathHref,
   parseMarkdownSandboxFileLink,
 } from "@t3tools/shared/markdownLinks";
+import { parseThreadFileLinkHref } from "@t3tools/shared/threadFileLinks";
 import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
 
 import { isLocalEditorFileHref, rewriteMarkdownFileUriHref } from "../../markdown-links";
@@ -30,6 +31,7 @@ export function markdownUrlTransform(href: string) {
   if (parseAssistantCitationHref(href)) return href;
   if (parseComposerContextHref(href)) return href;
   if (parseThreadLinkHref(href)) return href;
+  if (parseThreadFileLinkHref(href)) return href;
   if (isWindowsDrivePathHref(href)) return href;
   if (isLocalEditorFileHref(href)) return href;
   if (parseMarkdownSandboxFileLink(href)) return href;

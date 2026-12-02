@@ -11,6 +11,7 @@ import type {
   ThreadPullRequestLink,
 } from "@t3tools/contracts/threadPullRequest";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { resolveWorkspaceFilePath } from "@t3tools/shared/path";
 import { lazy, Suspense, useState } from "react";
 import { LinkedThreadPane } from "./LinkedThreadPane";
 import SideThreadPane from "./SideThreadPane";
@@ -50,6 +51,8 @@ const DevicePanel = lazyPanel(async () => ({
 }));
 const FilePreviewPanel = lazyPanel(() => import("../files/FilePreviewPanel"));
 const PullRequestDetailPanel = lazy(() => trackRequiredChunkLoad(loadPullRequestDetailPanel));
+
+const NO_EDITORS: ReadonlyArray<EditorId> = [];
 
 type RightPanelTerminalProps = Omit<
   PersistentThreadTerminalPanelProps,
@@ -115,6 +118,16 @@ type FilePanelSurface = Extract<RightPanelSurface, { kind: "files" | "file" }>;
 const isAttachmentSurface = (surface: FilePanelSurface): boolean =>
   surface.kind === "file" && surface.attachment !== undefined;
 
+/** Where a file on another machine is read, or null for the thread's own files. */
+const remoteFileSource = (surface: FilePanelSurface) =>
+  surface.kind === "file" && surface.environmentId !== undefined && surface.root !== undefined
+    ? { environmentId: surface.environmentId, root: surface.root }
+    : null;
+
+/** Attachments and other machines' files do not share the workspace's panel. */
+const hasOwnPanel = (surface: FilePanelSurface): boolean =>
+  isAttachmentSurface(surface) || remoteFileSource(surface) !== null;
+
 /**
  * The selected tab's content, and behind it the file panels of recently selected Office
  * documents. Their viewer parses and lays out the whole file, so a document that unmounted on
@@ -138,29 +151,30 @@ export function RightPanelSurfaceContent(props: RightPanelSurfaceContentProps) {
     return open && isOfficeDocumentSurface(open) ? [open] : [];
   });
   const activeFile = surface?.kind === "files" || surface?.kind === "file" ? surface : null;
-  const keptWorkspace = keptSurfaces.filter((candidate) => !isAttachmentSurface(candidate));
+  const keptWorkspace = keptSurfaces.filter((candidate) => !hasOwnPanel(candidate));
   // Workspace file tabs share one panel, which shows the selected one or else the last document.
   const workspaceSurface =
     files.projectName === null || !files.workspaceRoot
       ? null
-      : activeFile && !isAttachmentSurface(activeFile)
+      : activeFile && !hasOwnPanel(activeFile)
         ? activeFile
         : (keptWorkspace[0] ?? null);
-  const keptAttachments = keptSurfaces.filter(isAttachmentSurface);
-  const attachmentSurfaces =
-    activeFile && isAttachmentSurface(activeFile) && !keptIds.includes(activeFile.id)
-      ? [...keptAttachments, activeFile]
-      : keptAttachments;
+  const keptOwnPanels = keptSurfaces.filter(hasOwnPanel);
+  const ownPanelSurfaces =
+    activeFile && hasOwnPanel(activeFile) && !keptIds.includes(activeFile.id)
+      ? [...keptOwnPanels, activeFile]
+      : keptOwnPanels;
   // Ordered by key: React moves the nodes of keyed children that change order, and a moved
   // scroller starts over.
-  const panels = [...(workspaceSurface ? [workspaceSurface] : []), ...attachmentSurfaces]
+  const panels = [...(workspaceSurface ? [workspaceSurface] : []), ...ownPanelSurfaces]
     .map((panel) => {
       const attachment = panel.kind === "file" ? panel.attachment : undefined;
+      const own = hasOwnPanel(panel);
       return {
         panel,
-        attachment,
+        own,
         key: `${props.environmentId}:${
-          attachment ? `attachment:${attachment.id}` : files.workspaceRoot
+          attachment ? `attachment:${attachment.id}` : own ? panel.id : files.workspaceRoot
         }`,
       };
     })
@@ -168,7 +182,7 @@ export function RightPanelSurfaceContent(props: RightPanelSurfaceContentProps) {
   return (
     <>
       <SelectedSurface key="selected" {...props} />
-      {panels.map(({ panel, attachment, key }) => {
+      {panels.map(({ panel, own, key }) => {
         const shown = panel.id === surface?.id;
         return (
           // The wrapper is there for every file panel, shown or not, so keeping a document
@@ -190,7 +204,7 @@ export function RightPanelSurfaceContent(props: RightPanelSurfaceContentProps) {
                 surface={panel}
                 shown={shown}
                 keptDocumentPaths={
-                  attachment
+                  own
                     ? undefined
                     : keptWorkspace.map((candidate) => candidate.relativePath).toSorted()
                 }
@@ -212,6 +226,7 @@ function FilePanel(
 ) {
   const { surface, files, threadRef, shown } = props;
   const attachment = surface.kind === "file" ? surface.attachment : undefined;
+  const remote = remoteFileSource(surface);
   // A panel nobody sees does not refetch on every workspace change; it catches up when shown.
   const [workspaceMutationId, setWorkspaceMutationId] = useState(props.workspaceMutationId);
   if (shown && workspaceMutationId !== props.workspaceMutationId) {
@@ -219,21 +234,38 @@ function FilePanel(
   }
   return (
     <FilePreviewPanel
-      environmentId={props.environmentId}
-      cwd={files.workspaceRoot ?? ""}
-      projectName={files.projectName ?? ""}
-      projectId={files.projectId}
+      environmentId={remote?.environmentId ?? props.environmentId}
+      cwd={remote?.root ?? files.workspaceRoot ?? ""}
+      projectName={
+        remote
+          ? (remote.root.split(/[\\/]/).findLast(Boolean) ?? remote.root)
+          : (files.projectName ?? "")
+      }
+      projectId={remote ? undefined : files.projectId}
       threadRef={threadRef}
       composerDraftTarget={props.composerDraftTarget}
       keybindings={props.keybindings}
-      availableEditors={files.availableEditors}
+      availableEditors={remote ? NO_EDITORS : files.availableEditors}
       openInShortcutEnabled={props.visible && shown}
       relativePath={surface.kind === "file" ? surface.relativePath : null}
       {...(attachment ? { attachment } : {})}
       keptDocumentPaths={props.keptDocumentPaths}
       revealLine={surface.kind === "file" ? (surface.revealLine ?? null) : null}
       revealRequestId={surface.kind === "file" ? surface.revealRequestId : 0}
-      onOpenFile={files.onOpenFile}
+      onOpenFile={
+        remote
+          ? (path) =>
+              useRightPanelStore
+                .getState()
+                .openFile(
+                  threadRef,
+                  resolveWorkspaceFilePath(path, remote.root),
+                  undefined,
+                  undefined,
+                  remote.environmentId,
+                )
+          : files.onOpenFile
+      }
       onAttachFile={files.onAttachFile}
       onNavigateFolder={(relativePath, folderTrail, keepSource) =>
         useRightPanelStore
