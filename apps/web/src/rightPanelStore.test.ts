@@ -59,6 +59,46 @@ describe("rightPanelStore", () => {
     );
   });
 
+  it("reads another machine's file from its folder, also after a reload", async () => {
+    const store = useRightPanelStore.getState();
+    const qmb = "env-qmb" as EnvironmentId;
+    store.openFile(refA, "/Users/me/reports/jf.html", undefined, undefined, qmb);
+    store.openFile(refA, "/Users/me/reports/jf.html");
+    store.openFile(refA, "/Users/me/notes.md", undefined, undefined, refA.environmentId);
+    const remote = {
+      id: "file:@env-qmb:/Users/me/reports/jf.html",
+      kind: "file",
+      relativePath: "/Users/me/reports/jf.html",
+      revealLine: null,
+      environmentId: qmb,
+      root: "/Users/me/reports",
+    };
+    const expected = [
+      expect.objectContaining(remote),
+      expect.objectContaining({ id: "file:/Users/me/reports/jf.html" }),
+      expect.not.objectContaining({ environmentId: expect.anything() }),
+    ];
+    expect(
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA).surfaces,
+    ).toEqual(expected);
+
+    store.navigateFolder(refA, remote.id, "archive/old.html", "archive/old.html", true);
+    expect(selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, refA)).toEqual(
+      expect.objectContaining({
+        id: "file:@env-qmb:archive/old.html",
+        environmentId: qmb,
+        root: "/Users/me/reports",
+      }),
+    );
+
+    // Without its workspace the thread drops its own files, not another machine's.
+    store.reconcileFileSurfaces(refA, false);
+    await reloadRightPanelStore();
+    expect(
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA).surfaces[0],
+    ).toEqual(expect.objectContaining(remote));
+  });
+
   it("records single and bulk tab closes, newest first", () => {
     const store = useRightPanelStore.getState();
     const pr = pullRequestSurface({

@@ -10,7 +10,7 @@ import { act, render } from "../../test/render";
 import "../index.css";
 
 import { filesystemEnvironment } from "../state/filesystem";
-import { useRightPanelStore } from "../rightPanelStore";
+import { selectThreadRightPanelState, useRightPanelStore } from "../rightPanelStore";
 import { setMarkdownTaskChecked } from "@t3tools/shared/markdownTaskEdits";
 import { HostImageUrlContext } from "./chat/hostImageUrl";
 import { markdownTree } from "../markdown/wordsHast";
@@ -839,6 +839,48 @@ describe("ChatMarkdown inline code selection", () => {
       );
     }
     expect(selections).toEqual(lines);
+  });
+
+  it("opens another machine's file in the thread that made it, or here on Option-click", async () => {
+    setup();
+    const here = {
+      environmentId: EnvironmentId.make("environment"),
+      threadId: ThreadId.make("thread"),
+    };
+    const source = {
+      environmentId: EnvironmentId.make("env-qmb"),
+      threadId: ThreadId.make("wp-thread"),
+    };
+    await using screen = await renderText(
+      "Read [JF report](<t3-file://v1/env-qmb/Users/me/reports/jf plan.html?thread=wp-thread>) first.",
+      { threadRef: here },
+    );
+    const chip = screen.container.querySelector<HTMLElement>("a.chat-markdown-file-link")!;
+    expect(chip.textContent).toBe("JF report");
+    const fileSurfaces = (ref: typeof here) =>
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, ref).surfaces;
+
+    await userEvent.click(chip);
+    expect(fileSurfaces(source)).toEqual([
+      expect.objectContaining({ relativePath: "/Users/me/reports/jf plan.html" }),
+    ]);
+    expect(fileSurfaces(source)[0]).not.toHaveProperty("environmentId");
+    await vi.waitFor(() =>
+      expect(screen.router?.state.location.pathname).toBe("/env-qmb/wp-thread"),
+    );
+
+    await act(() => {
+      chip.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true, altKey: true }),
+      );
+    });
+    expect(fileSurfaces(here)).toEqual([
+      expect.objectContaining({
+        relativePath: "/Users/me/reports/jf plan.html",
+        environmentId: "env-qmb",
+        root: "/Users/me/reports",
+      }),
+    ]);
   });
 
   it("selects the whole line on triple-click beside a desktop-draggable inline-code file chip", async () => {
