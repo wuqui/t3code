@@ -2313,7 +2313,7 @@ function FilePreviewPanelContent({
                     key={`${environmentId}:${threadRef.threadId}:${resolvePathLinkTarget(path, cwd)}`}
                     environmentId={environmentId}
                     threadRef={threadRef}
-                    draft={draft}
+                    draft={assetsByFolder}
                     document
                     sourceOnly={false}
                     absolutePath={resolvePathLinkTarget(path, cwd)}

@@ -13,7 +13,7 @@ import {
 import { usePreviewBridge } from "~/components/preview/usePreviewBridge";
 import { useThreadPreviewState } from "~/previewStateStore";
 import { QuoteCommentMarkLayer, useDraftQuoteComments } from "~/components/files/QuoteCommentMarks";
-import { SelectionCommentPopover } from "~/components/files/SelectionCommentAction";
+import { SelectionCommentCard } from "~/components/files/SelectionCommentAction";
 import { nextFileCommentId } from "~/components/files/fileCommentAnnotations";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { useClientSettingsHydrated } from "~/hooks/useSettings";
@@ -630,8 +630,9 @@ export function HostedBrowserWebview(props: {
         />
       ) : null}
       {textSelection && active ? (
-        <SelectionCommentPopover
+        <SelectionCommentCard
           key={textSelection.key}
+          threadRef={threadRef}
           quote={textSelection}
           position={textSelection.position}
           heading={textSelection.pageTitle ?? undefined}
