@@ -339,6 +339,7 @@ export function RightPanelSurfaceContent(props: {
             projectId={remote ? undefined : files.projectId}
             threadRef={threadRef}
             composerDraftTarget={props.composerDraftTarget}
+            foreignThread={Boolean(remote)}
             keybindings={props.keybindings}
             availableEditors={remote ? NO_EDITORS : files.availableEditors}
             openInShortcutEnabled={visible}
