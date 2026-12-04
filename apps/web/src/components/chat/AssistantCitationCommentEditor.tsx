@@ -12,6 +12,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 
+import { useThreadRouteRef } from "~/hooks/useThreadRouteTarget";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { isMacPlatform } from "~/lib/utils";
 import type { VoiceInputPersistentDraft } from "~/speech/useEnvironmentSpeechInput";
@@ -113,6 +114,7 @@ export function AssistantCitationCommentEditor({
     textareaRef,
     value: comment,
     onValueChange: updateComment,
+    threadRef: useThreadRouteRef(),
     environmentId: environmentId ?? citation.environmentId,
     disabled: speech.freezesEditor,
   });
@@ -185,9 +187,9 @@ export function AssistantCitationCommentEditor({
         }
       }}
     >
-<<<<<<< HEAD
       <TextFieldDictationCover speech={speech} inset="flush">
         <textarea
+          {...threadMention.textareaProps}
           ref={textareaRef}
           readOnly={speech.freezesEditor}
           aria-label={gt`Comment on selected text`}
@@ -205,10 +207,12 @@ export function AssistantCitationCommentEditor({
           }}
           onPointerDown={() => flushSync(() => setConfirmingDiscard(false))}
           // Late dictation refocuses the field; keep the question in control so Enter cannot save it.
-          onFocus={() => {
+          onFocus={(event) => {
+            threadMention.textareaProps.onFocus(event);
             if (confirmingDiscard) keepEditingRef.current?.focus();
           }}
           onKeyDown={(event) => {
+            if (threadMention.onKeyDown(event)) return;
             if (
               event.key === "Enter" &&
               !event.shiftKey &&
@@ -222,75 +226,11 @@ export function AssistantCitationCommentEditor({
               } else {
                 submit();
               }
-||||||| parent of 2ee259edbb (feat(web): link threads with @ in text comments)
-      <textarea
-        ref={textareaRef}
-        readOnly={speech.freezesEditor}
-        aria-label={gt`Comment on selected text`}
-        aria-description={gt`Enter to save the citation comment; Command/Ctrl+Enter to save and send; Shift+Enter for a new line.`}
-        aria-invalid={commentTooLong || undefined}
-        placeholder={gt`Add an optional comment...`}
-        rows={2}
-        dir={textDirection(comment)}
-        className="field-sizing-content block max-h-40 min-h-16 w-full resize-none bg-transparent px-1 py-1.5 text-base outline-none placeholder:text-muted-foreground sm:text-sm"
-        value={comment}
-        onChange={(event) => updateComment(event.currentTarget.value)}
-        onKeyDown={(event) => {
-          if (
-            event.key === "Enter" &&
-            !event.shiftKey &&
-            !event.nativeEvent.isComposing &&
-            event.keyCode !== 229
-          ) {
-            event.preventDefault();
-            if (event.metaKey || event.ctrlKey) {
-              submitAndSend();
-            } else {
-              submit();
-=======
-      <textarea
-        {...threadMention.textareaProps}
-        ref={textareaRef}
-        readOnly={speech.freezesEditor}
-        aria-label={gt`Comment on selected text`}
-        aria-description={gt`Enter to save the citation comment; Command/Ctrl+Enter to save and send; Shift+Enter for a new line.`}
-        aria-invalid={commentTooLong || undefined}
-        placeholder={gt`Add an optional comment...`}
-        rows={2}
-        dir={textDirection(comment)}
-        className="field-sizing-content block max-h-40 min-h-16 w-full resize-none bg-transparent px-1 py-1.5 text-base outline-none placeholder:text-muted-foreground sm:text-sm"
-        value={comment}
-        onChange={(event) => updateComment(event.currentTarget.value)}
-        onPaste={commentImagePasteHandler(updateComment)}
-        onKeyDown={(event) => {
-          if (threadMention.onKeyDown(event)) return;
-          if (
-            event.key === "Enter" &&
-            !event.shiftKey &&
-            !event.nativeEvent.isComposing &&
-            event.keyCode !== 229
-          ) {
-            event.preventDefault();
-            if (event.metaKey || event.ctrlKey) {
-              submitAndSend();
-            } else {
-              submit();
->>>>>>> 2ee259edbb (feat(web): link threads with @ in text comments)
             }
-<<<<<<< HEAD
           }}
         />
       </TextFieldDictationCover>
-||||||| parent of 2ee259edbb (feat(web): link threads with @ in text comments)
-          }
-        }}
-      />
-=======
-          }
-        }}
-      />
       {threadMention.popup}
->>>>>>> 2ee259edbb (feat(web): link threads with @ in text comments)
       {commentTooLong ? (
         <p role="status" className="pt-1 text-xs text-destructive">
           <T>

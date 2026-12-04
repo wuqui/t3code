@@ -2,7 +2,7 @@ import {
   matchComposerThreadItems,
   type ComposerThreadItem,
 } from "@t3tools/client-runtime/composerThreadItems";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import { msg, useGT, useMessages } from "gt-react";
 import { MessagesSquareIcon } from "lucide-react";
@@ -10,7 +10,6 @@ import { useId, useState, type KeyboardEvent, type RefObject } from "react";
 import { flushSync } from "react-dom";
 
 import { detectComposerTrigger } from "~/composer-logic";
-import { useThreadRouteRef } from "~/hooks/useThreadRouteTarget";
 import { SELECTION_ACTION_PART_ATTRIBUTE } from "~/lib/selectionActions";
 import { cn } from "~/lib/utils";
 import { useVisibleThreadShells } from "~/state/entities";
@@ -57,15 +56,20 @@ export function useThreadMentionCompletion(input: {
   readonly textareaRef: RefObject<HTMLTextAreaElement | null>;
   readonly value: string;
   readonly onValueChange: (value: string) => void;
-  /** The thread's environment; defaults to the routed thread's. */
+  /**
+   * The thread the comment is written in, left out of the suggestions. Passed in rather than read
+   * from the route, because the preview browser renders outside the router.
+   */
+  readonly threadRef: ScopedThreadRef | null;
+  /** The environment to search; defaults to the thread's. */
   readonly environmentId?: EnvironmentId | null | undefined;
   readonly disabled?: boolean | undefined;
 }) {
   const gt = useGT();
   const messages = useMessages();
   const listId = useId();
-  const routeRef = useThreadRouteRef();
-  const environmentId = input.environmentId ?? routeRef?.environmentId ?? null;
+  const { threadRef } = input;
+  const environmentId = input.environmentId ?? threadRef?.environmentId ?? null;
   const linkedEnvironments = useLinkedEnvironments(environmentId);
   const [now] = useState(() => Date.now());
   const [caret, setCaret] = useState<number | null>(null);
@@ -91,7 +95,7 @@ export function useThreadMentionCompletion(input: {
             shells,
             environmentId,
             linkedEnvironments,
-            excludeThreadId: routeRef?.environmentId === environmentId ? routeRef.threadId : null,
+            excludeThreadId: threadRef?.environmentId === environmentId ? threadRef.threadId : null,
             query: mention.query,
             now,
             recentWhenEmpty: true,
