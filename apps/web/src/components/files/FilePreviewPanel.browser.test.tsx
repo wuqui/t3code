@@ -32,6 +32,7 @@ const state = vi.hoisted(() => ({
   mintUrl: vi.fn<() => Promise<string | null>>(),
   browserAssetMints: 0,
   openedBrowserUrls: [] as string[],
+  openedForeignFiles: [] as Array<unknown>,
   diffWorkersReady: true,
 }));
 
@@ -133,6 +134,7 @@ vi.mock(import("~/browser/openFileInPreview"), async (original) => {
         },
       });
       if (result._tag === "Success") state.openedBrowserUrls.push(result.value.relativeUrl);
+      state.openedForeignFiles.push(input.foreignFile);
       return AsyncResult.success(undefined);
     }) as never,
   };
@@ -223,6 +225,7 @@ function setup() {
   state.assetUrlForRevision = null;
   state.assetResources = [];
   state.openedBrowserUrls = [];
+  state.openedForeignFiles = [];
   state.diffWorkersReady = true;
   let mints = 0;
   state.mintUrl.mockReset().mockImplementation(async () => `/assets/report.docx?mint=${++mints}`);
@@ -257,9 +260,11 @@ function filePreview(
   workspaceMutationId: string | null = null,
   reveal: { line: number; requestId: number } | null = null,
   thread = threadRef,
+  foreignThread = false,
 ) {
   return (
     <FilePreviewPanel
+      foreignThread={foreignThread}
       environmentId={environmentId}
       cwd="/workspace"
       projectName="Project"
@@ -972,6 +977,38 @@ describe("open file in preview browser", () => {
 
     expect(state.openedBrowserUrls[1], "the second click reused the first signed URL").not.toBe(
       state.openedBrowserUrls[0],
+    );
+  });
+});
+
+describe("a file from another environment", () => {
+  it("reads the file by its folder there, since this thread is unknown on that machine", async () => {
+    using _settings = setup();
+    state.file = {
+      relativePath: "page.html",
+      contents: "<h1>page</h1>",
+      byteLength: 13,
+      truncated: false,
+    };
+    state.assetUrl = {
+      _tag: "Success",
+      url: "data:text/html,page",
+      expiresAt: Number.MAX_SAFE_INTEGER,
+    };
+    await using screen = await render(filePreview("page.html", null, null, threadRef, true));
+
+    await vi.waitFor(() =>
+      expect(state.assetResources).toContainEqual({
+        _tag: "draft-workspace-file",
+        cwd: "/workspace",
+        path: "/workspace/page.html",
+      }),
+    );
+    expect(state.assetResources.some((resource) => "threadId" in resource)).toBe(false);
+
+    await userEvent.click(screen.getByRole("button", { name: "Open file in preview browser" }));
+    await vi.waitFor(() =>
+      expect(state.openedForeignFiles).toEqual([{ environmentId, root: "/workspace" }]),
     );
   });
 });

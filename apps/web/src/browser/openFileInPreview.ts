@@ -115,6 +115,8 @@ export async function openFileInPreview<AssetError, PreviewError>(input: {
   readonly threadRef: ScopedThreadRef;
   readonly filePath: string;
   readonly workspaceRoot: string | undefined;
+  /** A file on another environment: read there, by its folder, since the thread is not known there. */
+  readonly foreignFile?: { readonly environmentId: EnvironmentId; readonly root: string };
   readonly httpBaseUrl: string;
   readonly createAssetUrl: (input: {
     readonly environmentId: EnvironmentId;
@@ -139,16 +141,29 @@ export async function openFileInPreview<AssetError, PreviewError>(input: {
   const hostRef = rightPanelHostRef(input.threadRef);
   const insideWorkspace =
     mediaFileReference(input.filePath, input.workspaceRoot).relativePath !== undefined;
-  const assetResult = await input.createAssetUrl({
-    environmentId: input.threadRef.environmentId,
-    input: {
-      resource: {
-        _tag: insideWorkspace ? "workspace-file" : "media-file",
-        threadId: input.threadRef.threadId,
-        path: input.filePath,
-      },
-    },
-  });
+  const assetResult = await input.createAssetUrl(
+    input.foreignFile
+      ? {
+          environmentId: input.foreignFile.environmentId,
+          input: {
+            resource: {
+              _tag: "draft-workspace-file",
+              cwd: input.foreignFile.root,
+              path: input.filePath,
+            },
+          },
+        }
+      : {
+          environmentId: input.threadRef.environmentId,
+          input: {
+            resource: {
+              _tag: insideWorkspace ? "workspace-file" : "media-file",
+              threadId: input.threadRef.threadId,
+              path: input.filePath,
+            },
+          },
+        },
+  );
   if (assetResult._tag === "Failure") {
     return AsyncResult.failure(assetResult.cause);
   }
