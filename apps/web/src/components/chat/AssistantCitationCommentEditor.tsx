@@ -11,6 +11,7 @@ import {
   type RefObject,
 } from "react";
 
+import { useThreadRouteRef } from "~/hooks/useThreadRouteTarget";
 import { TextFieldSpeechControls, useTextFieldSpeech } from "~/speech/useTextFieldSpeech";
 import { textDirection } from "~/textDirection";
 
@@ -75,6 +76,7 @@ export function AssistantCitationCommentEditor({
     textareaRef,
     value: comment,
     onValueChange: updateComment,
+    threadRef: useThreadRouteRef(),
     environmentId: environmentId ?? citation.environmentId,
     disabled: speech.freezesEditor,
   });

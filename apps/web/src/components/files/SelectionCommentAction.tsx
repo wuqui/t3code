@@ -1,6 +1,7 @@
 import {
   ASSISTANT_CITATION_MAX_TEXT_LENGTH,
   COMPOSER_CONTEXT_REVIEW_TEXT_MAX_CHARS,
+  type ScopedThreadRef,
 } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { MessageSquarePlusIcon } from "lucide-react";
@@ -10,6 +11,7 @@ import { Button } from "~/components/ui/button";
 import { Textarea } from "~/components/ui/textarea";
 import { commentImagePasteHandler } from "~/components/chat/commentImageIntake";
 import { useThreadMentionCompletion } from "~/components/chat/ThreadMentionCompletion";
+import { useThreadRouteRef } from "~/hooks/useThreadRouteTarget";
 import {
   isSelectionRectVisible,
   observeSelectionActions,
@@ -26,14 +28,25 @@ export type SelectionCapture<Q> = (
  * A "Comment" button at `position` that opens a comment form for `quote`. `onComment` returns
  * false when the comment was not added; `onDismiss` hides it.
  */
-export function SelectionCommentPopover<Q extends { readonly text: string }>(props: {
+export function SelectionCommentPopover<Q extends { readonly text: string }>(
+  props: SelectionCommentProps<Q>,
+) {
+  return <SelectionCommentCard {...props} threadRef={useThreadRouteRef()} />;
+}
+
+interface SelectionCommentProps<Q> {
   quote: Q;
   position: SelectionActionPoint;
   heading?: string | undefined;
   onComment: (quote: Q, comment: string) => boolean;
   onDismiss: () => void;
   cardRef?: RefObject<HTMLDivElement | null> | undefined;
-}) {
+}
+
+/** The popover for a host outside the router, such as the preview browser, which names its thread. */
+export function SelectionCommentCard<Q extends { readonly text: string }>(
+  props: SelectionCommentProps<Q> & { readonly threadRef: ScopedThreadRef | null },
+) {
   const gt = useGT();
   const [editing, setEditing] = useState(false);
   const [comment, setComment] = useState("");
@@ -43,6 +56,7 @@ export function SelectionCommentPopover<Q extends { readonly text: string }>(pro
     textareaRef,
     value: comment,
     onValueChange: setComment,
+    threadRef: props.threadRef,
   });
   const cardRef = props.cardRef ?? ownRef;
   const { position } = props;
