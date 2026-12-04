@@ -244,6 +244,7 @@ function FilePanel(
       projectId={remote ? undefined : files.projectId}
       threadRef={threadRef}
       composerDraftTarget={props.composerDraftTarget}
+      foreignThread={remote !== null}
       keybindings={props.keybindings}
       availableEditors={remote ? NO_EDITORS : files.availableEditors}
       openInShortcutEnabled={props.visible && shown}

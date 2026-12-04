@@ -231,6 +231,8 @@ interface FilePreviewPanelProps {
   onPendingChange: (relativePath: string, pending: boolean) => void;
   selectedFilePending: boolean;
   workspaceMutationId: string | null;
+  /** The file sits on another environment, where this thread does not exist: read it by folder. */
+  foreignThread?: boolean;
 }
 
 const MermaidFilePreview = lazy(() =>
@@ -1676,6 +1678,7 @@ function FilePreviewPanelContent({
   onPendingChange,
   selectedFilePending,
   workspaceMutationId,
+  foreignThread = false,
 }: FilePreviewPanelProps) {
   const handlePendingChange = useStableCallback((path: string, pending: boolean) => {
     if (pending) useRightPanelStore.getState().keepFile(threadRef, path);
@@ -1683,7 +1686,8 @@ function FilePreviewPanelContent({
   });
   const relativePath =
     attachment === undefined ? resolveFilePreviewPath(requestedPath, cwd) : requestedPath;
-  const draft = typeof composerDraftTarget === "string";
+  // A draft has no thread yet, and another environment does not know this one.
+  const assetsByFolder = typeof composerDraftTarget === "string" || foreignThread;
   const addReviewComment = useComposerDraftStore((store) => store.addReviewComment);
   const quoteReadOnlySelection = (filePath: string, selection: ReadOnlySourceQuoteSelection) => {
     addReviewComment(
@@ -2042,6 +2046,7 @@ function FilePreviewPanelContent({
         threadRef,
         filePath: absolutePath,
         workspaceRoot: cwd,
+        ...(foreignThread ? { foreignFile: { environmentId, root: cwd } } : {}),
         httpBaseUrl: environmentHttpBaseUrl,
         createAssetUrl,
         openPreview,
@@ -2177,7 +2182,7 @@ function FilePreviewPanelContent({
               environmentId={environmentId}
               threadRef={threadRef}
               absolutePath={absolutePath}
-              draftCwd={draft ? cwd : null}
+              draftCwd={assetsByFolder ? cwd : null}
               name={relativePath}
               copyContents={copyLargeText}
               hideSave={savesSelection}
@@ -2354,7 +2359,7 @@ function FilePreviewPanelContent({
               key={`${environmentId}:${threadRef.threadId}:${absolutePath}`}
               environmentId={environmentId}
               threadRef={threadRef}
-              draft={draft}
+              draft={assetsByFolder}
               absolutePath={absolutePath}
               workspaceRoot={cwd}
               name={relativePath}
@@ -2365,7 +2370,7 @@ function FilePreviewPanelContent({
               key={`${environmentId}:${threadRef.threadId}:${absolutePath}`}
               environmentId={environmentId}
               threadRef={threadRef}
-              draft={draft}
+              draft={assetsByFolder}
               absolutePath={absolutePath}
               workspaceRoot={cwd}
               name={relativePath}
@@ -2376,7 +2381,7 @@ function FilePreviewPanelContent({
               key={absolutePath}
               environmentId={environmentId}
               threadRef={threadRef}
-              draft={draft}
+              draft={assetsByFolder}
               absolutePath={absolutePath}
               workspaceRoot={cwd}
               alt={relativePath}
@@ -2391,7 +2396,7 @@ function FilePreviewPanelContent({
                 key={absolutePath}
                 environmentId={environmentId}
                 threadRef={threadRef}
-                draft={draft}
+                draft={assetsByFolder}
                 absolutePath={absolutePath}
                 workspaceRoot={cwd}
                 title={relativePath}
@@ -2440,7 +2445,7 @@ function FilePreviewPanelContent({
               environmentId={environmentId}
               threadRef={threadRef}
               absolutePath={absolutePath}
-              draftCwd={draft ? cwd : null}
+              draftCwd={assetsByFolder ? cwd : null}
               name={relativePath}
               delimiter={renderTable ? tableDelimiter : null}
               markdownCwd={renderMarkdown ? cwd : null}
@@ -2462,7 +2467,7 @@ function FilePreviewPanelContent({
               key={`${environmentId}:${threadRef.threadId}:${absolutePath}`}
               environmentId={environmentId}
               threadRef={threadRef}
-              draft={draft}
+              draft={assetsByFolder}
               document={isDocument}
               // The panel's toggle already chose source over its own browser preview.
               sourceOnly={isHtml}
