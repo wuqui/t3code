@@ -20,7 +20,8 @@ import type {
 } from "@t3tools/contracts/orchestrationV2";
 import { OrchestratorMcpThreadListItem } from "@t3tools/contracts/orchestratorMcp";
 import { Project } from "@t3tools/contracts/project";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import type { SourceControlCloneRepositoryInput } from "@t3tools/contracts/sourceControl";
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import { expect, it } from "@effect/vitest";
@@ -55,6 +56,7 @@ import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.t
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ProjectService from "../project/ProjectService.ts";
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as SourceControlRepositoryService from "../sourceControl/SourceControlRepositoryService.ts";
 import * as PeerForwarding from "./PeerForwarding.ts";
@@ -429,13 +431,47 @@ const layerNamedProjectsRoot = Layer.effect(
     }),
   ),
 );
+const boxProviders: ReadonlyArray<ServerProvider> = [
+  {
+    instanceId: ProviderInstanceId.make("codex"),
+    driver: ProviderDriverKind.make("codex"),
+    displayName: "Codex",
+    enabled: true,
+    installed: true,
+    version: "1.0.0",
+    status: "ready",
+    auth: { status: "authenticated", email: "hidden@example.com" },
+    checkedAt: "2026-12-06T15:00:00.000Z",
+    models: [{ slug: "gpt-6-luna", name: "gpt-6-luna", isCustom: false, capabilities: null }],
+    slashCommands: [],
+    skills: [],
+    usageLimits: {
+      checkedAt: "2026-12-06T15:00:00.000Z",
+      windows: [
+        {
+          id: "primary",
+          kind: "session",
+          label: "Session",
+          usedPercent: 25,
+          resetsAt: "2026-12-06T20:00:00.000Z",
+          windowDurationMins: 300,
+        },
+      ],
+      credentialFingerprint: "hidden-fp",
+    },
+  },
+];
 
 /**
  * The orchestrator and project toolkits on B's real `/mcp`, behind its real
  * OAuth. `linkSession` is filled in once A links, so B's fixture thread reads
  * as one that link started.
  */
-const serveBox = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) =>
+const serveBox = (
+  seen: Ref.Ref<Seen>,
+  linkSession: Ref.Ref<string>,
+  providers: ReadonlyArray<ServerProvider> = [],
+) =>
   Effect.gen(function* () {
     const layerConfig = ServerConfig.layerTest(process.cwd(), {
       prefix: "t3-peer-forwarding-box-",
@@ -472,6 +508,19 @@ const serveBox = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) =>
       Layer.provide(wrapBoxLaunches(seen)),
       Layer.provide(wrapBoxProjects(seen)),
       Layer.provide(layerNamedProjectsRoot),
+      Layer.provide(
+        providers.length === 0
+          ? Layer.empty
+          : Layer.mergeAll(
+              Layer.mock(ProviderRegistry.ProviderRegistry)({
+                getProviders: Effect.succeed(providers),
+                refreshUsageLimits: () => Effect.void,
+              }),
+              Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
+                list: () => Effect.succeed(providers.map((provider) => provider.instanceId)),
+              }),
+            ),
+      ),
       Layer.provide(layerBoxSupport),
       Layer.provide(layerBoxCore),
       Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
@@ -1076,6 +1125,55 @@ it.effect("refuses what a linked environment cannot take before anything leaves"
         expect(failureOf(relayed), name).toMatchObject({ code: "capability_denied" });
       }
       expect(yield* Ref.get(b.bearers)).toEqual([]);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect("forwards t3_provider_usage and capabilities usageLimits to a linked environment", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const seen = yield* Ref.make<Seen>(nothingSeen);
+      const linkSession = yield* Ref.make("");
+      const b = yield* serveBox(seen, linkSession, boxProviders);
+      const a = yield* makeLaptop;
+      yield* linkTo(a.links, b, "read-only");
+      yield* Ref.set(linkSession, (yield* b.linkedSessions)[0]!.sessionId);
+
+      const usageResult = yield* a.call("thread:laptop-auto", "t3_provider_usage", {
+        environmentId: box.environmentId,
+      });
+      expect(usageResult.isError).not.toBe(true);
+      const usage = usageResult.structuredContent as {
+        readonly providers: ReadonlyArray<{
+          readonly providerInstanceId: string;
+          readonly usageLimits: {
+            readonly checkedAt: string;
+            readonly windows: ReadonlyArray<{ readonly id: string; readonly usedPercent: number }>;
+          } | null;
+        }>;
+      };
+      expect(usage.providers).toHaveLength(1);
+      expect(usage.providers[0]?.providerInstanceId).toBe("codex");
+      expect(usage.providers[0]?.usageLimits?.windows[0]).toMatchObject({
+        id: "primary",
+        usedPercent: 25,
+      });
+      expect(JSON.stringify(usage)).not.toContain("hidden@example.com");
+      expect(JSON.stringify(usage)).not.toContain("hidden-fp");
+
+      const capsResult = yield* a.call("thread:laptop-auto", "orchestrator_capabilities", {
+        environmentId: box.environmentId,
+      });
+      expect(capsResult.isError).not.toBe(true);
+      const caps = capsResult.structuredContent as {
+        readonly providers: ReadonlyArray<{
+          readonly providerInstanceId: string;
+          readonly usageLimits?: {
+            readonly windows: ReadonlyArray<{ readonly id: string; readonly usedPercent: number }>;
+          };
+        }>;
+      };
+      expect(caps.providers[0]?.usageLimits?.windows[0]?.usedPercent).toBe(25);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
