@@ -147,8 +147,8 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
       toastManager.add(
         stackedThreadToast({
           type: "error",
-          title: gt("Unable to open file"),
-          description: error instanceof Error ? error.message : gt("An error occurred."),
+          title: gt`Unable to open file`,
+          description: error instanceof Error ? error.message : gt`An error occurred.`,
         }),
       );
     };
@@ -295,7 +295,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
           ...(openInDiff ? ([{ id: "open-in-diff", label: gt`Open diff` }] as const) : []),
           ...(onOpen ? ([{ id: "open", label: openInEditorMenuLabel }] as const) : []),
           ...(onOpenWithDefaultApp
-            ? ([{ id: "open-default-app", label: gt("Open in default app") }] as const)
+            ? ([{ id: "open-default-app", label: gt`Open in default app` }] as const)
             : []),
           ...(onOpenInBrowser
             ? ([{ id: "open-in-browser", label: gt`Open in integrated browser` }] as const)

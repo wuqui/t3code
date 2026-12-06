@@ -899,7 +899,7 @@ export default function PdfViewer(props: {
         <SelectionCommentAction
           viewportRef={scroll}
           capture={capturePdfTextSelection}
-          heading={(quote) => gt("Page {number}", { number: String(quote.page) })}
+          heading={(quote) => gt`Page ${{ number: String(quote.page) }}`}
           onComment={props.onComment}
         />
       ) : null}

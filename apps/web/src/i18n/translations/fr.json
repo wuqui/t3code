@@ -16022,7 +16022,16 @@
   "e05df18a60c4310e": "Politique partagée",
   "1a242d5421628927": "Détermine si le travail en arrière-plan peut s’exécuter après le déclenchement d’un intervalle abonné.",
   "77fdf9a4e5c0285d": "Actualiser l’état des branches distantes en arrière-plan.",
-  "f611fca39aa67e8f": [["count", "plural", { "one": "seconde", "other": "secondes" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "seconde",
+        "other": "secondes"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "Intervalle de santé des fournisseurs",
   "bae66b38e31db722": "Actualise la disponibilité, les versions et l’état d’authentification des fournisseurs. Les mises à jour du catalogue de modèles suivent les vérifications de mise à jour des fournisseurs.",
   "4105164e21ea3baf": "Moniteur d’alimentation de l’hôte",
@@ -23528,5 +23537,106 @@
   "020d18c320e5dd3f": "Descendre",
   "f706aecb14cff5d5": ["Entrée : ", ["tokens"], ", ", ["cached"], " en cache"],
   "4dfea773d58f15a8": ["Entrée : ", ["tokens"]],
-  "a9de1f058a7e1f55": ["Sortie : ", ["tokens"]]
+  "a9de1f058a7e1f55": ["Sortie : ", ["tokens"]],
+  "d45dc451f6f567a2": "Organiser",
+  "83d4b58f3b272668": "Les enregistrements vocaux sont limités à cinq minutes.",
+  "3a6d90973bafa4ac": "Threads in project...",
+  "39314babd17a059d": "Copier le lien de la PR",
+  "55d9530a0a1374e0": ["Paramètres · ", ["section"]],
+  "c40cfafd34538c75": "Reply…",
+  "c3f232dde5df8094": "Afficher tous les projets",
+  "67e4f470a455ad23": ["Filtrer par ", ["project"]],
+  "1f8bf7d711574275": "Fil",
+  "e29996a0280e605c": "PDF comment",
+  "3077f6a0de4edf23": "Web page comment",
+  "627d596f540f8779": "HTML render comment",
+  "dda0b75fc5854fda": "Delete",
+  "766349fccc1c65fe": "A message waits until you answer the approval",
+  "1729510a38d64340": "Transcription en direct",
+  "7f0a7487da2c2e5c": [
+    "Click to queue behind the approval, ",
+    ["modifier"],
+    "-click to decline it and send"
+  ],
+  "6c4ff8bb37ba5229": "Decline and send",
+  "3a81dfd73de98e14": "Annuler la saisie vocale",
+  "7a69052b947a709b": "Terminer la saisie vocale",
+  "f6bed254558d0a81": "Open in default app",
+  "cae4590e7a80943b": ["Open in ", ["title"]],
+  "40f45aa7ff6fc9fa": "Open in its thread",
+  "cab680817b68e802": "Open here",
+  "a9e7cf799a6d4817": ["Opens in ", ["title"], " · ", ["modifier"], "-click opens here"],
+  "653b95cb16ebebcf": ["Opens in its thread · ", ["modifier"], "-click opens here"],
+  "6a746aa9bdcc992c": ["Open ", ["file"]],
+  "a49225cfebb677c6": "Link a thread",
+  "1540ffbf659dfe1f": "No matching threads.",
+  "00a2361278a0a1a4": "Failed to send the reply.",
+  "9a726dafca1759f6": "Reply",
+  "e57403cf31560e7d": "Your reply",
+  "f31917b6fa995267": "Send",
+  "66503eb2e1b5bc8d": [
+    "Reply to ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "f476854eb87508ea": "Sent as your message. It waits until the thread's current turn ends.",
+  "9c65d76ca030950f": "En attente d’approbation",
+  "8f8839552524673a": "Comment",
+  "dadbe9dfe39c1a27": "Comment for the agent (optional)",
+  "ae2ce92e61d13a41": ["Edit comment: ", ["comment"]],
+  "b009c964647e3256": "Comment on the selected text",
+  "63d910456a3170e5": "Add to composer",
+  "86035892a3da1db2": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Importer ", ["count"], " projet et ses fils"],
+        "other": ["Importer ", ["count"], " projets et leurs fils"]
+      }
+    ]
+  ],
+  "733f2678bd120c7e": "Les fils archivés apparaîtront ici.",
+  "d0f1c09ce8cffc05": [
+    "Archivé ",
+    {
+      "i": 1,
+      "v": "rt"
+    },
+    " · Créé ",
+    {
+      "i": 2,
+      "v": "rt"
+    }
+  ],
+  "8da0cf9e4d783da6": "Copier uniquement le code",
+  "a28418c4fb8f07c2": "secondes",
+  "e0d3d1518b158237": "Pull request : copier le lien ou le fil",
+  "8302f8fba84b5a78": "Command Palette: Threads in Project",
+  "bff0033ea41eb38e": [
+    "Permet aux agents d’ici de travailler sur vos autres machines, et aux leurs de travailler ici. Activez l’option sur chaque machine, puis associez-les dans",
+    " ",
+    {
+      "t": "Link",
+      "i": 1,
+      "c": "Connexions"
+    },
+    ". Tant qu’elle est désactivée, rien de nouveau ne démarre via une association ; les tâches en cours se terminent."
+  ],
+  "1b183aaa62d2de13": "Commandes exécutées dans le checkout de ce projet ou dans son worktree, avec des raccourcis facultatifs.",
+  "3b893da0373ab50e": "Ajouter une action",
+  "462923364881e9ec": "Ouvrir proactivement les panneaux des pull requests et des modifications",
+  "ac6e0ccffc526b89": "Ouvre d’abord les pull requests associées. Sinon, ouvre Modifications pour des changements touchant au moins 3 fichiers ou 50 lignes.",
+  "842f60f1e7756e7f": "Aperçu en direct",
+  "a7e74fc6f2e96237": "Affiche les mots dans votre brouillon pendant que vous parlez, avant la fin de l’enregistrement.",
+  "ee06631d954671d1": "Transcrit pendant l’enregistrement. Désactivez pour transcrire après l’arrêt, ce qui peut aider quand la transcription en direct prend du retard.",
+  "84f46bbfb6d142e3": "Entrée",
+  "5100b41c18d510a4": "bêta associer une autre machine vps pair agents y travaillent déléguer",
+  "7e4e0b984dd8e00d": "bêta tab autocomplétion prédire prochain message claude codex texte fantôme",
+  "3e887183b5762f70": "proactif ouvrir automatiquement diff pull request pr panneau de droite agent fin",
+  "38381dde8eb11b65": [["count"], " approvals waiting"],
+  "770ab872c60e54b1": ["Approval waiting: ", ["title"]],
+  "87f5d0c61b335f38": "Consultez l’utilisation dans ChatGPT avec votre compte connecté."
 }

@@ -15141,7 +15141,15 @@
   "e05df18a60c4310e": "共有ポリシー",
   "1a242d5421628927": "購読した間隔が経過した後に、バックグラウンド作業を実行してよいかを制御します。",
   "77fdf9a4e5c0285d": "リモートブランチの状態をバックグラウンドで更新します。",
-  "f611fca39aa67e8f": [["count", "plural", { "other": "秒" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "other": "秒"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "プロバイダーの状態確認の間隔",
   "bae66b38e31db722": "プロバイダーの利用可否、バージョン、認証状態を更新します。モデルカタログの更新はプロバイダーの更新確認に従います。",
   "4105164e21ea3baf": "ホストの電源モニター",
@@ -22356,7 +22364,13 @@
   "aefb74928bd5de6a": "対応済みにする",
   "4412f47232ce48f8": "引き継ぐ",
   "079c938b15263152": [
-    ["count", "plural", { "other": ["プルリクエストのあるスレッド ", ["shown"], " 件"] }]
+    [
+      "count",
+      "plural",
+      {
+        "other": ["プルリクエストのあるスレッド ", ["shown"], " 件"]
+      }
+    ]
   ],
   "41c31c6ea26aba37": "整理",
   "cdba86ce40c29852": "引き継ぐ",
@@ -22382,5 +22396,105 @@
   "020d18c320e5dd3f": "下へ移動",
   "f706aecb14cff5d5": ["入力: ", ["tokens"], ", ", ["cached"], " キャッシュ済み"],
   "4dfea773d58f15a8": ["入力: ", ["tokens"]],
-  "a9de1f058a7e1f55": ["出力: ", ["tokens"]]
+  "a9de1f058a7e1f55": ["出力: ", ["tokens"]],
+  "d45dc451f6f567a2": "並べ替え",
+  "83d4b58f3b272668": "音声の録音は 5 分までです。",
+  "3a6d90973bafa4ac": "Threads in project...",
+  "39314babd17a059d": "PR のリンクをコピー",
+  "55d9530a0a1374e0": ["設定 · ", ["section"]],
+  "c40cfafd34538c75": "Reply…",
+  "c3f232dde5df8094": "すべてのプロジェクトを表示",
+  "67e4f470a455ad23": [["project"], " で絞り込み"],
+  "1f8bf7d711574275": "スレッド",
+  "e29996a0280e605c": "PDF comment",
+  "3077f6a0de4edf23": "Web page comment",
+  "627d596f540f8779": "HTML render comment",
+  "dda0b75fc5854fda": "Delete",
+  "766349fccc1c65fe": "A message waits until you answer the approval",
+  "1729510a38d64340": "リアルタイム文字起こし",
+  "7f0a7487da2c2e5c": [
+    "Click to queue behind the approval, ",
+    ["modifier"],
+    "-click to decline it and send"
+  ],
+  "6c4ff8bb37ba5229": "Decline and send",
+  "3a81dfd73de98e14": "音声入力をキャンセル",
+  "7a69052b947a709b": "音声入力を終了",
+  "f6bed254558d0a81": "Open in default app",
+  "cae4590e7a80943b": ["Open in ", ["title"]],
+  "40f45aa7ff6fc9fa": "Open in its thread",
+  "cab680817b68e802": "Open here",
+  "a9e7cf799a6d4817": ["Opens in ", ["title"], " · ", ["modifier"], "-click opens here"],
+  "653b95cb16ebebcf": ["Opens in its thread · ", ["modifier"], "-click opens here"],
+  "6a746aa9bdcc992c": ["Open ", ["file"]],
+  "a49225cfebb677c6": "Link a thread",
+  "1540ffbf659dfe1f": "No matching threads.",
+  "00a2361278a0a1a4": "Failed to send the reply.",
+  "9a726dafca1759f6": "Reply",
+  "e57403cf31560e7d": "Your reply",
+  "f31917b6fa995267": "Send",
+  "66503eb2e1b5bc8d": [
+    "Reply to ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "f476854eb87508ea": "Sent as your message. It waits until the thread's current turn ends.",
+  "9c65d76ca030950f": "承認を待っています",
+  "8f8839552524673a": "Comment",
+  "dadbe9dfe39c1a27": "Comment for the agent (optional)",
+  "ae2ce92e61d13a41": ["Edit comment: ", ["comment"]],
+  "b009c964647e3256": "Comment on the selected text",
+  "63d910456a3170e5": "Add to composer",
+  "86035892a3da1db2": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], " 件のプロジェクトとそのスレッドをインポート"]
+      }
+    ]
+  ],
+  "733f2678bd120c7e": "アーカイブしたスレッドはここに表示されます。",
+  "d0f1c09ce8cffc05": [
+    "アーカイブ: ",
+    {
+      "i": 1,
+      "v": "rt"
+    },
+    " · 作成: ",
+    {
+      "i": 2,
+      "v": "rt"
+    }
+  ],
+  "8da0cf9e4d783da6": "コードのみコピー",
+  "a28418c4fb8f07c2": "秒",
+  "e0d3d1518b158237": "プルリクエスト: リンクまたはスレッドをコピー",
+  "8302f8fba84b5a78": "Command Palette: Threads in Project",
+  "bff0033ea41eb38e": [
+    "ここのエージェントがあなたの他のマシンで作業し、他のマシンのエージェントがここで作業できるようにします。各マシンでオンにしてから、",
+    " ",
+    {
+      "t": "Link",
+      "i": 1,
+      "c": "接続"
+    },
+    " でリンクしてください。オフの間はリンク経由で新しい処理は開始されませんが、実行中のタスクは完了します。"
+  ],
+  "1b183aaa62d2de13": "このプロジェクトのチェックアウトまたはそのワークツリーで実行するコマンドです。ショートカットも設定できます。",
+  "3b893da0373ab50e": "アクションを追加",
+  "462923364881e9ec": "プルリクエストと変更のパネルを自動的に開く",
+  "ac6e0ccffc526b89": "リンクされたプルリクエストがあれば最初に開きます。ない場合は、3 ファイル以上または 50 行以上の編集で変更パネルを開きます。",
+  "842f60f1e7756e7f": "ライブプレビュー",
+  "a7e74fc6f2e96237": "録音が終わる前から、話した言葉を下書きに表示します。",
+  "ee06631d954671d1": "録音しながら文字起こしします。オフにすると停止後に文字起こしするため、リアルタイムの文字起こしが遅れる場合に役立つことがあります。",
+  "84f46bbfb6d142e3": "入力",
+  "5100b41c18d510a4": "ベータ リンク 別のマシン VPS ピア エージェント そこで作業 委任 beta link machine",
+  "7e4e0b984dd8e00d": "ベータ Tab 補完 次のメッセージを予測 Claude Codex ゴーストテキスト autocomplete",
+  "3e887183b5762f70": "自動 開く 差分 プルリクエスト PR 右パネル エージェント 完了 proactive",
+  "38381dde8eb11b65": [["count"], " approvals waiting"],
+  "770ab872c60e54b1": ["Approval waiting: ", ["title"]],
+  "87f5d0c61b335f38": "接続したアカウントで ChatGPT の使用量を表示します。"
 }

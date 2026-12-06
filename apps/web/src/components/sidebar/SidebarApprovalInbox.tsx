@@ -41,8 +41,8 @@ export const SidebarApprovalInbox = memo(function SidebarApprovalInbox() {
         <ShieldQuestionIcon />
         <span className="min-w-0 truncate">
           {only === null
-            ? gt("{count} approvals waiting", { count: approvals.length })
-            : gt("Approval waiting: {title}", { title: only.title })}
+            ? gt`${{ count: approvals.length }} approvals waiting`
+            : gt`Approval waiting: ${{ title: only.title }}`}
         </span>
       </PopoverTrigger>
       <PopoverPopup side="bottom" align="start" padding="compact" width="lg">
@@ -59,7 +59,7 @@ export const SidebarApprovalInbox = memo(function SidebarApprovalInbox() {
               <ThreadApprovalCard entry={entry} />
               <div className="flex gap-3">
                 <InlineButton tone="muted" onClick={() => openThreadQuickReply(entry.thread)}>
-                  {gt("Reply…")}
+                  {gt`Reply…`}
                 </InlineButton>
                 <InlineButton
                   tone="muted"
@@ -73,7 +73,7 @@ export const SidebarApprovalInbox = memo(function SidebarApprovalInbox() {
                     })
                   }
                 >
-                  {gt("Open thread")}
+                  {gt`Open thread`}
                 </InlineButton>
               </div>
             </div>

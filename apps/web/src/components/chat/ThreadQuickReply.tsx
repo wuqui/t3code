@@ -75,7 +75,7 @@ function ThreadQuickReplyDialog({
     if (result._tag === "Failure") {
       if (isAtomCommandInterrupted(result)) return;
       const failure = squashAtomCommandFailure(result);
-      setError(failure instanceof Error ? failure.message : gt("Failed to send the reply."));
+      setError(failure instanceof Error ? failure.message : gt`Failed to send the reply.`);
       return;
     }
     onClose();
@@ -103,8 +103,8 @@ function ThreadQuickReplyDialog({
           <Textarea
             autoFocus
             value={text}
-            aria-label={gt("Reply")}
-            placeholder={gt("Your reply")}
+            aria-label={gt`Reply`}
+            placeholder={gt`Your reply`}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
@@ -121,10 +121,10 @@ function ThreadQuickReplyDialog({
         </DialogPanel>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose} disabled={sending}>
-            {gt("Cancel")}
+            {gt`Cancel`}
           </Button>
           <Button onClick={() => void send()} disabled={!canSend}>
-            {gt("Send", { $context: "verb, sends the reply" })}
+            {gt({ context: "verb, sends the reply" })`Send`}
           </Button>
         </DialogFooter>
       </DialogPopup>

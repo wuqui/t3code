@@ -15059,7 +15059,15 @@
   "e05df18a60c4310e": "공유 정책",
   "1a242d5421628927": "구독한 간격이 도래한 후 백그라운드 작업 실행 여부를 제어합니다.",
   "77fdf9a4e5c0285d": "백그라운드에서 원격 브랜치 상태를 새로 고칩니다.",
-  "f611fca39aa67e8f": [["count", "plural", { "other": "초" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "other": "초"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "제공자 상태 확인 간격",
   "bae66b38e31db722": "제공자 사용 가능 여부, 버전, 인증 상태를 새로 고칩니다. 모델 카탈로그 업데이트는 제공자 업데이트 확인을 따릅니다.",
   "4105164e21ea3baf": "호스트 전원 모니터",
@@ -22189,7 +22197,13 @@
   "aefb74928bd5de6a": "정리",
   "4412f47232ce48f8": "넘기기",
   "079c938b15263152": [
-    ["count", "plural", { "other": ["풀 리퀘스트가 있는 스레드 ", ["shown"], "개"] }]
+    [
+      "count",
+      "plural",
+      {
+        "other": ["풀 리퀘스트가 있는 스레드 ", ["shown"], "개"]
+      }
+    ]
   ],
   "41c31c6ea26aba37": "분류",
   "cdba86ce40c29852": "전달",
@@ -22215,5 +22229,105 @@
   "020d18c320e5dd3f": "아래로 이동",
   "f706aecb14cff5d5": ["입력: ", ["tokens"], ", ", ["cached"], " 캐시됨"],
   "4dfea773d58f15a8": ["입력: ", ["tokens"]],
-  "a9de1f058a7e1f55": ["출력: ", ["tokens"]]
+  "a9de1f058a7e1f55": ["출력: ", ["tokens"]],
+  "d45dc451f6f567a2": "정렬",
+  "83d4b58f3b272668": "음성 녹음은 5분으로 제한됩니다.",
+  "3a6d90973bafa4ac": "Threads in project...",
+  "39314babd17a059d": "PR 링크 복사",
+  "55d9530a0a1374e0": ["설정 · ", ["section"]],
+  "c40cfafd34538c75": "Reply…",
+  "c3f232dde5df8094": "모든 프로젝트 표시",
+  "67e4f470a455ad23": [["project"], "(으)로 필터"],
+  "1f8bf7d711574275": "스레드",
+  "e29996a0280e605c": "PDF comment",
+  "3077f6a0de4edf23": "Web page comment",
+  "627d596f540f8779": "HTML render comment",
+  "dda0b75fc5854fda": "Delete",
+  "766349fccc1c65fe": "A message waits until you answer the approval",
+  "1729510a38d64340": "실시간 받아쓰기",
+  "7f0a7487da2c2e5c": [
+    "Click to queue behind the approval, ",
+    ["modifier"],
+    "-click to decline it and send"
+  ],
+  "6c4ff8bb37ba5229": "Decline and send",
+  "3a81dfd73de98e14": "음성 입력 취소",
+  "7a69052b947a709b": "음성 입력 완료",
+  "f6bed254558d0a81": "Open in default app",
+  "cae4590e7a80943b": ["Open in ", ["title"]],
+  "40f45aa7ff6fc9fa": "Open in its thread",
+  "cab680817b68e802": "Open here",
+  "a9e7cf799a6d4817": ["Opens in ", ["title"], " · ", ["modifier"], "-click opens here"],
+  "653b95cb16ebebcf": ["Opens in its thread · ", ["modifier"], "-click opens here"],
+  "6a746aa9bdcc992c": ["Open ", ["file"]],
+  "a49225cfebb677c6": "Link a thread",
+  "1540ffbf659dfe1f": "No matching threads.",
+  "00a2361278a0a1a4": "Failed to send the reply.",
+  "9a726dafca1759f6": "Reply",
+  "e57403cf31560e7d": "Your reply",
+  "f31917b6fa995267": "Send",
+  "66503eb2e1b5bc8d": [
+    "Reply to ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "f476854eb87508ea": "Sent as your message. It waits until the thread's current turn ends.",
+  "9c65d76ca030950f": "승인 대기 중",
+  "8f8839552524673a": "Comment",
+  "dadbe9dfe39c1a27": "Comment for the agent (optional)",
+  "ae2ce92e61d13a41": ["Edit comment: ", ["comment"]],
+  "b009c964647e3256": "Comment on the selected text",
+  "63d910456a3170e5": "Add to composer",
+  "86035892a3da1db2": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["프로젝트 ", ["count"], "개와 해당 스레드 가져오기"]
+      }
+    ]
+  ],
+  "733f2678bd120c7e": "보관된 스레드가 여기에 표시됩니다.",
+  "d0f1c09ce8cffc05": [
+    {
+      "i": 1,
+      "v": "rt"
+    },
+    " 보관됨 · ",
+    {
+      "i": 2,
+      "v": "rt"
+    },
+    " 생성됨"
+  ],
+  "8da0cf9e4d783da6": "코드만 복사",
+  "a28418c4fb8f07c2": "초",
+  "e0d3d1518b158237": "풀 리퀘스트: 링크 또는 스레드 복사",
+  "8302f8fba84b5a78": "Command Palette: Threads in Project",
+  "bff0033ea41eb38e": [
+    "이곳의 에이전트가 다른 머신에서, 다른 머신의 에이전트가 이곳에서 작업하도록 허용합니다. 머신마다 켠 뒤",
+    " ",
+    {
+      "t": "Link",
+      "i": 1,
+      "c": "연결"
+    },
+    "에서 연결하세요. 꺼져 있으면 링크를 통해 새 작업이 시작되지 않으며, 실행 중인 작업은 끝까지 진행됩니다."
+  ],
+  "1b183aaa62d2de13": "이 프로젝트의 체크아웃 또는 워크트리에서 실행되는 명령입니다. 단축키를 지정할 수 있습니다.",
+  "3b893da0373ab50e": "작업 추가",
+  "462923364881e9ec": "풀 리퀘스트 및 변경 사항 패널 미리 열기",
+  "ac6e0ccffc526b89": "연결된 풀 리퀘스트를 먼저 엽니다. 없으면 3개 이상의 파일 또는 50줄 이상이 편집되었을 때 변경 사항을 엽니다.",
+  "842f60f1e7756e7f": "실시간 미리 보기",
+  "a7e74fc6f2e96237": "녹음이 끝나기 전에 말하는 동안 초안에 단어를 표시합니다.",
+  "ee06631d954671d1": "녹음하는 동안 받아씁니다. 끄면 중지한 뒤 받아쓰며, 실시간 받아쓰기가 뒤처질 때 도움이 될 수 있습니다.",
+  "84f46bbfb6d142e3": "입력",
+  "5100b41c18d510a4": "베타 다른 머신 연결 vps 피어 에이전트 원격 작업 위임",
+  "7e4e0b984dd8e00d": "베타 탭 자동 완성 다음 메시지 예측 Claude Codex 고스트 텍스트",
+  "3e887183b5762f70": "자동 열기 변경 사항 풀 리퀘스트 PR 오른쪽 패널 에이전트 완료",
+  "38381dde8eb11b65": [["count"], " approvals waiting"],
+  "770ab872c60e54b1": ["Approval waiting: ", ["title"]],
+  "87f5d0c61b335f38": "연결된 계정으로 ChatGPT에서 사용량을 확인하세요."
 }

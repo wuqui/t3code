@@ -17295,7 +17295,12 @@
     [
       "count",
       "plural",
-      { "few": "sekundy", "many": "sekund", "one": "sekunda", "other": "sekundy" }
+      {
+        "few": "sekundy",
+        "many": "sekund",
+        "one": "sekunda",
+        "other": "sekundy"
+      }
     ]
   ],
   "ec045fc4902f8611": "Interwał sprawdzania stanu dostawcy",
@@ -25067,5 +25072,108 @@
   "020d18c320e5dd3f": "Przenieś niżej",
   "f706aecb14cff5d5": ["Wejście: ", ["tokens"], ", ", ["cached"], " z pamięci podręcznej"],
   "4dfea773d58f15a8": ["Wejście: ", ["tokens"]],
-  "a9de1f058a7e1f55": ["Wyjście: ", ["tokens"]]
+  "a9de1f058a7e1f55": ["Wyjście: ", ["tokens"]],
+  "d45dc451f6f567a2": "Uporządkuj",
+  "83d4b58f3b272668": "Nagrania głosowe są ograniczone do pięciu minut.",
+  "3a6d90973bafa4ac": "Threads in project...",
+  "39314babd17a059d": "Skopiuj link do PR",
+  "55d9530a0a1374e0": ["Ustawienia · ", ["section"]],
+  "c40cfafd34538c75": "Reply…",
+  "c3f232dde5df8094": "Pokaż wszystkie projekty",
+  "67e4f470a455ad23": ["Filtruj według ", ["project"]],
+  "1f8bf7d711574275": "Wątek",
+  "e29996a0280e605c": "PDF comment",
+  "3077f6a0de4edf23": "Web page comment",
+  "627d596f540f8779": "HTML render comment",
+  "dda0b75fc5854fda": "Delete",
+  "766349fccc1c65fe": "A message waits until you answer the approval",
+  "1729510a38d64340": "Transkrypcja na żywo",
+  "7f0a7487da2c2e5c": [
+    "Click to queue behind the approval, ",
+    ["modifier"],
+    "-click to decline it and send"
+  ],
+  "6c4ff8bb37ba5229": "Decline and send",
+  "3a81dfd73de98e14": "Anuluj wprowadzanie głosowe",
+  "7a69052b947a709b": "Zakończ wprowadzanie głosowe",
+  "f6bed254558d0a81": "Open in default app",
+  "cae4590e7a80943b": ["Open in ", ["title"]],
+  "40f45aa7ff6fc9fa": "Open in its thread",
+  "cab680817b68e802": "Open here",
+  "a9e7cf799a6d4817": ["Opens in ", ["title"], " · ", ["modifier"], "-click opens here"],
+  "653b95cb16ebebcf": ["Opens in its thread · ", ["modifier"], "-click opens here"],
+  "6a746aa9bdcc992c": ["Open ", ["file"]],
+  "a49225cfebb677c6": "Link a thread",
+  "1540ffbf659dfe1f": "No matching threads.",
+  "00a2361278a0a1a4": "Failed to send the reply.",
+  "9a726dafca1759f6": "Reply",
+  "e57403cf31560e7d": "Your reply",
+  "f31917b6fa995267": "Send",
+  "66503eb2e1b5bc8d": [
+    "Reply to ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "f476854eb87508ea": "Sent as your message. It waits until the thread's current turn ends.",
+  "9c65d76ca030950f": "Oczekiwanie na zatwierdzenie",
+  "8f8839552524673a": "Comment",
+  "dadbe9dfe39c1a27": "Comment for the agent (optional)",
+  "ae2ce92e61d13a41": ["Edit comment: ", ["comment"]],
+  "b009c964647e3256": "Comment on the selected text",
+  "63d910456a3170e5": "Add to composer",
+  "86035892a3da1db2": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Zaimportuj ", ["count"], " projekty i ich wątki"],
+        "many": ["Zaimportuj ", ["count"], " projektów i ich wątki"],
+        "one": ["Zaimportuj ", ["count"], " projekt i jego wątki"],
+        "other": ["Zaimportuj ", ["count"], " projektów i ich wątki"]
+      }
+    ]
+  ],
+  "733f2678bd120c7e": "Zarchiwizowane wątki pojawią się tutaj.",
+  "d0f1c09ce8cffc05": [
+    "Zarchiwizowano ",
+    {
+      "i": 1,
+      "v": "rt"
+    },
+    " · Utworzono ",
+    {
+      "i": 2,
+      "v": "rt"
+    }
+  ],
+  "8da0cf9e4d783da6": "Kopiuj tylko kod",
+  "a28418c4fb8f07c2": "sekundy",
+  "e0d3d1518b158237": "Pull request: Kopiuj link lub wątek",
+  "8302f8fba84b5a78": "Command Palette: Threads in Project",
+  "bff0033ea41eb38e": [
+    "Pozwól agentom tutaj pracować na Twoich innych komputerach i odwrotnie. Włącz to osobno na każdym komputerze, po czym powiąż je w",
+    " ",
+    {
+      "t": "Link",
+      "i": 1,
+      "c": "Połączenia"
+    },
+    ". Dopóki jest wyłączone, przez powiązanie nic nowego się nie uruchamia; działające zadania kończą się."
+  ],
+  "1b183aaa62d2de13": "Polecenia uruchamiane w checkoucie tego projektu lub jego worktree, z opcjonalnymi skrótami.",
+  "3b893da0373ab50e": "Dodaj akcję",
+  "462923364881e9ec": "Proaktywnie otwieraj panele pull requestów i zmian",
+  "ac6e0ccffc526b89": "Najpierw otwieraj powiązane pull requesty. Poza tym otwieraj Zmiany dla edycji w co najmniej 3 plikach lub 50 wierszach.",
+  "842f60f1e7756e7f": "Podgląd na żywo",
+  "a7e74fc6f2e96237": "Pokazuje słowa w Twoim szkicu w trakcie mówienia, zanim nagranie się skończy.",
+  "ee06631d954671d1": "Transkrybuje w trakcie nagrywania. Wyłącz, aby transkrybować po zatrzymaniu, co może pomóc, gdy transkrypcja na żywo nie nadąża.",
+  "84f46bbfb6d142e3": "Wejście",
+  "5100b41c18d510a4": "beta link inna maszyna vps peer agenci praca tam deleguj",
+  "7e4e0b984dd8e00d": "beta tab autouzupełnianie przewiduj następną wiadomość claude codex tekst widmo",
+  "3e887183b5762f70": "proaktywnie automatycznie otwórz diff pull request pr prawy panel agent zakończenie",
+  "38381dde8eb11b65": [["count"], " approvals waiting"],
+  "770ab872c60e54b1": ["Approval waiting: ", ["title"]],
+  "87f5d0c61b335f38": "Zobacz użycie w ChatGPT na swoim połączonym koncie."
 }

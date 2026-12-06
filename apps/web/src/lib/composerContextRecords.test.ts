@@ -15,6 +15,7 @@ import {
   previewAnnotationFromRecord,
   previewAnnotationTargetText,
   resolveUserMessageContext,
+  reviewCommentContextLabel,
   selectedMessageContextFragment,
   reviewCommentContextRecord,
   terminalContextRecord,

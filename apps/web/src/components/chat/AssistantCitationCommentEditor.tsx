@@ -263,7 +263,7 @@ export function AssistantCitationCommentEditor({
             onClick={onDelete}
           >
             <Trash2Icon aria-hidden="true" />
-            {gt("Delete")}
+            {gt`Delete`}
           </Button>
         ) : null}
         <TextFieldSpeechControls speech={speech} />

@@ -107,8 +107,8 @@ export function SelectionCommentCard<Q extends { readonly text: string }>(
             autoFocus
             value={comment}
             maxLength={COMPOSER_CONTEXT_REVIEW_TEXT_MAX_CHARS}
-            placeholder={gt("Comment for the agent (optional)")}
-            aria-label={gt("Comment on the selected text")}
+            placeholder={gt`Comment for the agent (optional)`}
+            aria-label={gt`Comment on the selected text`}
             onChange={(event) => setComment(event.target.value)}
             onPaste={commentImagePasteHandler(setComment)}
             onKeyDown={(event) => {
@@ -122,10 +122,10 @@ export function SelectionCommentCard<Q extends { readonly text: string }>(
           {threadMention.popup}
           <div className="flex justify-end gap-1.5">
             <Button type="button" size="xs" variant="ghost" onClick={props.onDismiss}>
-              {gt("Cancel")}
+              {gt`Cancel`}
             </Button>
             <Button type="submit" size="xs">
-              {gt("Add to composer")}
+              {gt`Add to composer`}
             </Button>
           </div>
         </form>
@@ -136,15 +136,15 @@ export function SelectionCommentCard<Q extends { readonly text: string }>(
           variant="glass"
           disabled={tooLong}
           aria-label={
-            tooLong ? gt("Selection is too long to cite") : gt("Comment on the selected text")
+            tooLong ? gt`Selection is too long to cite` : gt`Comment on the selected text`
           }
           onPointerDown={(event) => event.preventDefault()}
           onClick={() => setEditing(true)}
         >
           <MessageSquarePlusIcon aria-hidden="true" className="size-3.5" />
           {tooLong
-            ? gt("Shorten selection")
-            : gt("Comment", { $context: "verb, button that comments on the selected text" })}
+            ? gt`Shorten selection`
+            : gt({ context: "verb, button that comments on the selected text" })`Comment`}
         </Button>
       )}
     </div>,

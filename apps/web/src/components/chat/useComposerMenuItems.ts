@@ -476,7 +476,7 @@ export function useComposerMenuItems({
         : gt`No pull requests found in this repository.`;
     }
     if (isThreadOnlyTrigger) {
-      return gt("No matching threads.");
+      return gt`No matching threads.`;
     }
     return composerTriggerKind === "path"
       ? gt`No matching files or folders.`

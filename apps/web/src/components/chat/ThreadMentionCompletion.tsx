@@ -110,7 +110,7 @@ export function useThreadMentionCompletion(input: {
   const active = open ? items[activeIndex] : undefined;
   const optionId = (item: ComposerThreadItem) => `${listId}-${item.id}`;
   // Every entry is a thread, so only a machine or a side chat is worth saying.
-  const plainThread = messages(msg("Thread", { $context: "noun, search result type" }));
+  const plainThread = messages(msg({ context: "noun, search result type" })`Thread`);
 
   const syncCaret = (target: HTMLTextAreaElement) => {
     setCaret(target.selectionStart === target.selectionEnd ? target.selectionStart : null);
@@ -191,7 +191,7 @@ export function useThreadMentionCompletion(input: {
         {...{ [SELECTION_ACTION_PART_ATTRIBUTE]: "" }}
       >
         {items.length > 0 ? (
-          <div id={listId} role="listbox" aria-label={gt("Link a thread")} className="-mx-1.5">
+          <div id={listId} role="listbox" aria-label={gt`Link a thread`} className="-mx-1.5">
             {items.map((item, index) => (
               <div
                 key={item.id}
@@ -220,7 +220,7 @@ export function useThreadMentionCompletion(input: {
             ))}
           </div>
         ) : (
-          <p className="px-1 text-xs text-muted-foreground">{gt("No matching threads.")}</p>
+          <p className="px-1 text-xs text-muted-foreground">{gt`No matching threads.`}</p>
         )}
       </PopoverPopup>
     </Popover>

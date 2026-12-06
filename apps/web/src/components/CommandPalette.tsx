@@ -1644,13 +1644,13 @@ function OpenCommandPaletteDialog(props: {
       kind: "submenu",
       value: "action:threads-in-project",
       searchTerms: ["threads", "project", "search", "find", "filter"],
-      title: gt("Threads in project..."),
+      title: gt`Threads in project...`,
       icon: <TextSearchIcon className={ITEM_ICON_CLASS} />,
       addonIcon: <TextSearchIcon className={ADDON_ICON_CLASS} />,
       groups: [
         {
           value: PROJECT_THREADS_PICK_GROUP,
-          label: gt("Projects"),
+          label: gt`Projects`,
           items: projectThreadsPickItems,
         },
       ],
@@ -2304,7 +2304,7 @@ function OpenCommandPaletteDialog(props: {
     if (messageItems.length > 0) {
       searchedGroups.push({
         value: "threads-messages",
-        label: gt("In messages"),
+        label: gt`In messages`,
         items: messageItems,
       });
     }

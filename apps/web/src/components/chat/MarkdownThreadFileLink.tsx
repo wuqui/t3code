@@ -67,14 +67,12 @@ export function MarkdownThreadFileLink(props: {
           ? ([
               {
                 id: "open-in-source",
-                label: sourceTitle
-                  ? gt("Open in {title}", { title: sourceTitle })
-                  : gt("Open in its thread"),
+                label: sourceTitle ? gt`Open in ${{ title: sourceTitle }}` : gt`Open in its thread`,
               },
             ] as const)
           : []),
-        ...(threadRef ? ([{ id: "open-here", label: gt("Open here") }] as const) : []),
-        { id: "copy-path", label: gt("Copy full path") },
+        ...(threadRef ? ([{ id: "open-here", label: gt`Open here` }] as const) : []),
+        { id: "copy-path", label: gt`Copy full path` },
       ] as const,
       position,
       menuSource,
@@ -97,8 +95,8 @@ export function MarkdownThreadFileLink(props: {
   const modifier = isMacPlatform(navigator.platform) ? "Option" : "Alt";
   const hint = canOpenInSource
     ? sourceTitle
-      ? gt("Opens in {title} · {modifier}-click opens here", { title: sourceTitle, modifier })
-      : gt("Opens in its thread · {modifier}-click opens here", { modifier })
+      ? gt`Opens in ${{ title: sourceTitle }} · ${{ modifier }}-click opens here`
+      : gt`Opens in its thread · ${{ modifier }}-click opens here`
     : null;
   return (
     <SharedTooltipTrigger

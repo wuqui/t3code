@@ -1072,7 +1072,7 @@ function EditableFileSurface({
     enabledSelectionAction: true,
     renderSelectionAction: (context) =>
       createSpanCommentAction(
-        messages(msg("Comment", { $context: "verb, button that comments on the selected text" })),
+        messages(msg({ context: "verb, button that comments on the selected text" })`Comment`),
         () => {
           const { start, end } = context.selection;
           const text = context.getSelectionText();
