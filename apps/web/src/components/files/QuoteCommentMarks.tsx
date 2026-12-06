@@ -117,8 +117,8 @@ function CommentEditCard(props: {
         autoFocus
         value={text}
         maxLength={COMPOSER_CONTEXT_REVIEW_TEXT_MAX_CHARS}
-        placeholder={gt("Comment for the agent (optional)")}
-        aria-label={gt("Edit comment")}
+        placeholder={gt`Comment for the agent (optional)`}
+        aria-label={gt`Edit comment`}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -136,13 +136,13 @@ function CommentEditCard(props: {
           onClick={props.onDelete}
         >
           <Trash2Icon aria-hidden="true" />
-          {gt("Delete")}
+          {gt`Delete`}
         </Button>
         <Button type="button" size="xs" variant="ghost" onClick={props.onClose}>
-          {gt("Cancel")}
+          {gt`Cancel`}
         </Button>
         <Button type="submit" size="xs">
-          {gt("Save", { $context: "verb, saves the comment" })}
+          {gt({ context: "verb, saves the comment" })`Save`}
         </Button>
       </div>
     </form>,
@@ -158,9 +158,7 @@ export function CommentMarkButton(props: {
   onClick: () => void;
 }) {
   const gt = useGT();
-  const label = props.comment
-    ? gt("Edit comment: {comment}", { comment: props.comment })
-    : gt("Edit comment");
+  const label = props.comment ? gt`Edit comment: ${{ comment: props.comment }}` : gt`Edit comment`;
   return (
     <Tooltip>
       <TooltipTrigger

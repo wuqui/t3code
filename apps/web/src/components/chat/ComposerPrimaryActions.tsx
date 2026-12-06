@@ -494,9 +494,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
             : null));
   const modifier = isMac ? "⌘" : "Ctrl";
   const dispatchTooltip = approvalPending
-    ? gt("Click to queue behind the approval, {modifier}-click to decline it and send", {
-        modifier,
-      })
+    ? gt`Click to queue behind the approval, ${{ modifier }}-click to decline it and send`
     : alternateAction === "queue"
       ? alternateShortcutLabel
         ? gt`Click to steer, ${{ modifier }}-click or ${{ shortcut: alternateShortcutLabel }} to queue`
@@ -592,7 +590,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
           disabled={isSendDisabled || isSendBusy}
           onClick={onDeclineAndSend}
         >
-          {gt("Decline and send")}
+          {gt`Decline and send`}
         </Button>
       ) : null}
       <Tooltip key="submit">
