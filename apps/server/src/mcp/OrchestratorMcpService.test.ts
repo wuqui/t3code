@@ -2144,6 +2144,294 @@ describe("OrchestratorMcpService provider resolution", () => {
     );
   });
 
+  describe("provider usage limits", () => {
+    const claudeInstanceId = ProviderInstanceId.make("claudeAgent");
+    const cursorInstanceId = ProviderInstanceId.make("cursor");
+
+    const sampleProviders = (codexUsedPercent = 42): ReadonlyArray<ServerProvider> => [
+      {
+        ...providerSnapshot({
+          instanceId: codexInstanceId,
+          driver: ProviderDriverKind.make("codex"),
+          model: "gpt-6-luna",
+        }),
+        displayName: "Codex",
+        auth: {
+          status: "authenticated",
+          email: "private@example.com",
+          workspaceId: "ws-secret-123",
+          label: "ChatGPT Pro 200 Subscription",
+        },
+        usageLimits: {
+          checkedAt: "2026-12-06T15:00:00.000Z",
+          windows: [
+            {
+              id: "primary",
+              kind: "session",
+              label: "Session",
+              usedPercent: codexUsedPercent,
+              resetsAt: "2026-12-06T20:00:00.000Z",
+              windowDurationMins: 300,
+            },
+            {
+              id: "secondary",
+              kind: "weekly",
+              label: "Weekly",
+              usedPercent: 18,
+              resetsAt: "2026-12-12T00:00:00.000Z",
+              windowDurationMins: 10_080,
+            },
+          ],
+          credentialFingerprint: "sha256-sensitive-fingerprint",
+          resetCredits: {
+            availableCount: 2,
+            nextCreditId: "credit-secret-id",
+            nextExpiresAt: "2026-12-20T00:00:00.000Z",
+          },
+          externalUsage: { label: "ChatGPT Usage", url: "https://chatgpt.com/#settings/Usage" },
+        },
+      },
+      {
+        ...providerSnapshot({
+          instanceId: claudeInstanceId,
+          driver: ProviderDriverKind.make("claudeAgent"),
+          model: "claude-opus-5-5",
+        }),
+        displayName: "Claude",
+        usageLimits: {
+          checkedAt: "2026-12-06T15:01:00.000Z",
+          windows: [],
+          unavailable: {
+            reason: "probeFailed",
+            message: "Raw backend error with token details",
+          },
+          needsUsageAccess: true,
+        },
+      },
+      {
+        ...providerSnapshot({
+          instanceId: antigravityInstanceId,
+          driver: ProviderDriverKind.make("antigravity"),
+          model: "gemini-4-neon",
+        }),
+        displayName: "Antigravity",
+      },
+      {
+        ...providerSnapshot({
+          instanceId: cursorInstanceId,
+          driver: ProviderDriverKind.make("cursor"),
+          enabled: false,
+        }),
+        displayName: "Cursor",
+        usageLimits: {
+          checkedAt: "2026-12-06T15:00:00.000Z",
+          windows: [{ id: "total", kind: "monthly", label: "Monthly", usedPercent: 99 }],
+        },
+      },
+    ];
+
+    it.effect(
+      "exposes sanitized usageLimits in capabilities and t3_provider_usage while omitting disabled providers",
+      () =>
+        Effect.gen(function* () {
+          const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+          const capabilities = yield* service.capabilities(scope, {});
+          const codexCap = capabilities.providers.find(
+            (provider) => provider.providerInstanceId === codexInstanceId,
+          );
+          const claudeCap = capabilities.providers.find(
+            (provider) => provider.providerInstanceId === claudeInstanceId,
+          );
+          const antigravityCap = capabilities.providers.find(
+            (provider) => provider.providerInstanceId === antigravityInstanceId,
+          );
+          const cursorCap = capabilities.providers.find(
+            (provider) => provider.providerInstanceId === cursorInstanceId,
+          );
+
+          assert.deepEqual(codexCap?.usageLimits, {
+            checkedAt: "2026-12-06T15:00:00.000Z",
+            windows: [
+              {
+                id: "primary",
+                kind: "session",
+                label: "Session",
+                usedPercent: 42,
+                resetsAt: "2026-12-06T20:00:00.000Z",
+                windowDurationMins: 300,
+              },
+              {
+                id: "secondary",
+                kind: "weekly",
+                label: "Weekly",
+                usedPercent: 18,
+                resetsAt: "2026-12-12T00:00:00.000Z",
+                windowDurationMins: 10_080,
+              },
+            ],
+          });
+          assert.deepEqual(claudeCap?.usageLimits, {
+            checkedAt: "2026-12-06T15:01:00.000Z",
+            windows: [],
+            needsUsageAccess: true,
+            unavailable: { reason: "probeFailed" },
+          });
+          assert.equal(antigravityCap?.usageLimits, undefined);
+          assert.equal(cursorCap?.usageLimits, undefined);
+          const serialized = JSON.stringify(capabilities);
+          assert.equal(serialized.includes("private@example.com"), false);
+          assert.equal(serialized.includes("ws-secret-123"), false);
+          assert.equal(serialized.includes("sha256-sensitive-fingerprint"), false);
+          assert.equal(serialized.includes("credit-secret-id"), false);
+          assert.equal(serialized.includes("Raw backend error"), false);
+
+          const usage = yield* service.providerUsage(scope, {});
+          assert.deepEqual(usage, {
+            providers: [
+              {
+                providerInstanceId: codexInstanceId,
+                driverKind: ProviderDriverKind.make("codex"),
+                displayName: "Codex",
+                canRunChildTask: true,
+                usageLimits: codexCap?.usageLimits ?? null,
+              },
+              {
+                providerInstanceId: claudeInstanceId,
+                driverKind: ProviderDriverKind.make("claudeAgent"),
+                displayName: "Claude",
+                canRunChildTask: true,
+                usageLimits: claudeCap?.usageLimits ?? null,
+              },
+              {
+                providerInstanceId: antigravityInstanceId,
+                driverKind: ProviderDriverKind.make("antigravity"),
+                displayName: "Antigravity",
+                canRunChildTask: true,
+                usageLimits: null,
+              },
+            ],
+          });
+
+          const filtered = yield* service.providerUsage(scope, {
+            providerInstanceId: cursorInstanceId,
+          });
+          assert.deepEqual(filtered, {
+            providers: [
+              {
+                providerInstanceId: cursorInstanceId,
+                driverKind: ProviderDriverKind.make("cursor"),
+                displayName: "Cursor",
+                canRunChildTask: false,
+                usageLimits: null,
+              },
+            ],
+          });
+
+          const missing = yield* Effect.flip(
+            service.providerUsage(scope, {
+              providerInstanceId: ProviderInstanceId.make("missing-provider"),
+            }),
+          );
+          assert.equal(missing.code, "invalid_request");
+        }).pipe(
+          Effect.provide(
+            layerOrchestratorService.pipe(
+              Layer.provide(
+                Layer.mergeAll(
+                  NodeServices.layer,
+                  NodeCrypto.layer,
+                  Layer.mock(ThreadManagementService.ThreadManagementService)({
+                    getThreadRecords: () => Effect.succeed(parentProjection([])),
+                  }),
+                  ServerSettings.layerTest({
+                    providerInstances: {
+                      [antigravityInstanceId]: {
+                        driver: ProviderDriverKind.make("antigravity"),
+                        enabled: true,
+                      },
+                    },
+                  }),
+                  providerRegistryLayer(sampleProviders()),
+                  adapterRegistryLayer([codexInstanceId, claudeInstanceId, antigravityInstanceId]),
+                  Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
+                  Layer.mock(SecretRequests.SecretRequests)({}),
+                  Layer.mock(RemoteDelegation.RemoteDelegation)({}),
+                  Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
+                ),
+              ),
+            ),
+          ),
+        ),
+    );
+
+    it.effect("refreshes live usage limits when requested and bounds slow probes", () =>
+      Effect.gen(function* () {
+        const refreshedTargets = yield* Ref.make<
+          ReadonlyArray<{
+            readonly instanceId: ProviderInstanceId | undefined;
+            readonly fresh: boolean | undefined;
+          }>
+        >([]);
+        const providersRef = yield* Ref.make(sampleProviders(42));
+        const hangRef = yield* Ref.make(false);
+
+        const layer = layerOrchestratorService.pipe(
+          Layer.provide(
+            Layer.mergeAll(
+              NodeServices.layer,
+              NodeCrypto.layer,
+              Layer.mock(ThreadManagementService.ThreadManagementService)({
+                getThreadRecords: () => Effect.succeed(parentProjection([])),
+              }),
+              ServerSettings.layerTest(),
+              Layer.mock(ProviderRegistry.ProviderRegistry)({
+                getProviders: Ref.get(providersRef),
+                refreshInstance: () => Ref.get(providersRef),
+                refreshUsageLimits: (instanceId, options) =>
+                  Effect.gen(function* () {
+                    yield* Ref.update(refreshedTargets, (list) => [
+                      ...list,
+                      { instanceId, fresh: options?.fresh },
+                    ]);
+                    if (yield* Ref.get(hangRef)) {
+                      return yield* Effect.never;
+                    }
+                    yield* Ref.set(providersRef, sampleProviders(67));
+                  }),
+              }),
+              adapterRegistryLayer([codexInstanceId, claudeInstanceId, antigravityInstanceId]),
+              Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
+              Layer.mock(SecretRequests.SecretRequests)({}),
+              Layer.mock(RemoteDelegation.RemoteDelegation)({}),
+              Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
+            ),
+          ),
+        );
+
+        const service = yield* OrchestratorMcpService.OrchestratorMcpService.pipe(
+          Effect.provide(layer),
+        );
+
+        const fresh = yield* service.providerUsage(scope, {
+          providerInstanceId: codexInstanceId,
+          refresh: true,
+        });
+        assert.deepEqual(yield* Ref.get(refreshedTargets), [
+          { instanceId: codexInstanceId, fresh: true },
+        ]);
+        assert.equal(fresh.refreshTimedOut, undefined);
+        assert.equal(fresh.providers[0]?.usageLimits?.windows[0]?.usedPercent, 67);
+
+        yield* Ref.set(hangRef, true);
+        const fiber = yield* service.providerUsage(scope, { refresh: true }).pipe(Effect.forkChild);
+        yield* TestClock.adjust(Duration.seconds(21));
+        const timedOut = yield* Fiber.join(fiber);
+        assert.equal(timedOut.refreshTimedOut, true);
+        assert.equal(timedOut.providers[0]?.usageLimits?.windows[0]?.usedPercent, 67);
+      }),
+    );
+  });
+
   it.effect.each(["already advertised", "newly advertised", "still unavailable"] as const)(
     "rechecks a delegated model that is %s",
     (availability) =>

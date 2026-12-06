@@ -19,6 +19,9 @@ import {
   OrchestratorMcpFailure,
   type OrchestratorMcpCapabilitiesInput,
   type OrchestratorMcpCapabilitiesResult,
+  type OrchestratorMcpProviderUsageInput,
+  type OrchestratorMcpProviderUsageLimits,
+  type OrchestratorMcpProviderUsageResult,
   type OrchestratorMcpModelOption,
   type OrchestratorMcpCreateThreadsInput,
   type OrchestratorMcpCreateThreadsResult,
@@ -64,6 +67,7 @@ import {
   scheduledTaskThreadMode,
   type ServerProvider,
   type ServerProviderModel,
+  type ServerProviderUsageLimits,
   ThreadId,
   isOrchestrationV2WorkActive,
   latestProviderTurnForAttempt,
@@ -162,6 +166,7 @@ import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
 
+const USAGE_LIMITS_REFRESH_TIMEOUT_MS = 20_000;
 const DEFAULT_SECRET_REQUEST_TIMEOUT_MS = 10 * 60 * 1_000;
 const MAX_SECRET_REQUEST_TIMEOUT_MS = 60 * 60 * 1_000;
 const TASK_WAKE_EVENTS = [
@@ -214,6 +219,10 @@ export interface OrchestratorMcpServiceShape {
     scope: McpInvocationScope,
     input?: OrchestratorMcpCapabilitiesInput,
   ) => Effect.Effect<OrchestratorMcpCapabilitiesResult, OrchestratorMcpFailure>;
+  readonly providerUsage: (
+    scope: McpInvocationScope,
+    input?: OrchestratorMcpProviderUsageInput,
+  ) => Effect.Effect<OrchestratorMcpProviderUsageResult, OrchestratorMcpFailure>;
   readonly delegateTask: (
     scope: McpInvocationScope,
     input: OrchestratorMcpDelegateTaskInput,
@@ -538,6 +547,33 @@ export const requireAdvertisedModel = (provider: ServerProvider, model: string) 
     ),
   );
 };
+
+/** Whitelist only quota windows and status; omit account, fingerprint, credit, and URL fields. */
+function providerUsageLimitsSummary(
+  usageLimits: ServerProviderUsageLimits | undefined,
+): OrchestratorMcpProviderUsageLimits | undefined {
+  if (usageLimits === undefined) return undefined;
+  return {
+    checkedAt: usageLimits.checkedAt,
+    windows: usageLimits.windows.map((window) => ({
+      id: window.id,
+      kind: window.kind,
+      label: window.label,
+      usedPercent: window.usedPercent,
+      ...(window.resetsAt === undefined ? {} : { resetsAt: window.resetsAt }),
+      ...(window.windowDurationMins === undefined
+        ? {}
+        : { windowDurationMins: window.windowDurationMins }),
+      ...(window.modelIds === undefined ? {} : { modelIds: [...window.modelIds] }),
+      ...(window.providerIds === undefined ? {} : { providerIds: [...window.providerIds] }),
+    })),
+    ...(usageLimits.zeroSpendCap === true ? { zeroSpendCap: true as const } : {}),
+    ...(usageLimits.needsUsageAccess === true ? { needsUsageAccess: true as const } : {}),
+    ...(usageLimits.unavailable === undefined
+      ? {}
+      : { unavailable: { reason: usageLimits.unavailable.reason } }),
+  };
+}
 
 function providerConstraints(
   provider: ServerProvider | undefined,
@@ -3156,6 +3192,10 @@ const make = Effect.gen(function* () {
               (inherited?.instanceId === provider.instanceId && inherited.model === model.slug) ||
               isFavorite(model),
           });
+          const usageLimits =
+            enabledForCaller && provider.enabled
+              ? providerUsageLimitsSummary(provider.usageLimits)
+              : undefined;
           return {
             providerInstanceId: provider.instanceId,
             driverKind: provider.driver,
@@ -3179,6 +3219,7 @@ const make = Effect.gen(function* () {
             canRunChildTask: constraints.length === 0,
             canRunCrossProviderChildTask: constraints.length === 0,
             constraints: [...constraints],
+            ...(usageLimits === undefined ? {} : { usageLimits }),
           };
         }),
         features: {
@@ -3191,6 +3232,70 @@ const make = Effect.gen(function* () {
           scheduledTasks: true,
           maxBatchThreads: 20,
         },
+      };
+    }),
+    providerUsage: Effect.fn("OrchestratorMcpService.providerUsage")(function* (scope, input = {}) {
+      const { parent } = yield* loadCaller(scope, []);
+      const settings = yield* serverSettings.getSettings.pipe(
+        Effect.mapError(() => failure("orchestration_error", "Unable to read server settings.")),
+      );
+      const isEnabledForCaller = (provider: ServerProvider) =>
+        provider.enabled &&
+        (parent === undefined ||
+          resolveProjectProviderInstanceEnabled(
+            settings,
+            parent.thread.projectId,
+            provider.instanceId,
+          ));
+
+      let providers = yield* loadProviders;
+      const requested =
+        input.providerInstanceId === undefined
+          ? undefined
+          : providers.find((provider) => provider.instanceId === input.providerInstanceId);
+      if (input.providerInstanceId !== undefined && requested === undefined) {
+        return yield* failure(
+          "invalid_request",
+          `Unknown provider instance ${input.providerInstanceId}.`,
+        );
+      }
+
+      let refreshTimedOut = false;
+      if (input.refresh === true && (requested === undefined || isEnabledForCaller(requested))) {
+        const refreshed = yield* providerRegistry
+          .refreshUsageLimits(input.providerInstanceId, { fresh: true })
+          .pipe(Effect.timeoutOption(Duration.millis(USAGE_LIMITS_REFRESH_TIMEOUT_MS)));
+        if (Option.isNone(refreshed)) {
+          refreshTimedOut = true;
+        }
+        providers = yield* loadProviders;
+      }
+
+      const orchestrationCapableInstanceIds = yield* loadOrchestrationCapableInstanceIds();
+      const visible =
+        input.providerInstanceId !== undefined
+          ? providers.filter((provider) => provider.instanceId === input.providerInstanceId)
+          : providers.filter(isEnabledForCaller);
+
+      return {
+        providers: visible.map((provider) => {
+          const enabledForCaller = isEnabledForCaller(provider);
+          const constraints = providerConstraints(
+            enabledForCaller ? provider : { ...provider, enabled: false },
+            orchestrationCapableInstanceIds.has(provider.instanceId),
+          );
+          const usageLimits = enabledForCaller
+            ? (providerUsageLimitsSummary(provider.usageLimits) ?? null)
+            : null;
+          return {
+            providerInstanceId: provider.instanceId,
+            driverKind: provider.driver,
+            displayName: provider.displayName ?? null,
+            canRunChildTask: constraints.length === 0,
+            usageLimits,
+          };
+        }),
+        ...(refreshTimedOut ? { refreshTimedOut: true as const } : {}),
       };
     }),
     delegateTask: Effect.fn("OrchestratorMcpService.delegateTask")(function* (callerScope, input) {

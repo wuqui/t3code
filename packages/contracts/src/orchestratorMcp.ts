@@ -52,6 +52,7 @@ import {
 } from "./model.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
+import { ServerProviderUsageWindow } from "./providerUsageLimits.ts";
 
 const OrchestratorMcpPrompt = TrimmedNonEmptyString.check(Schema.isMaxLength(120_000));
 const OrchestratorMcpTitle = TrimmedNonEmptyString.check(Schema.isMaxLength(512));
@@ -734,6 +735,19 @@ export const OrchestratorMcpModelOption = Schema.Struct({
 });
 export type OrchestratorMcpModelOption = typeof OrchestratorMcpModelOption.Type;
 
+export const OrchestratorMcpProviderUsageLimits = Schema.Struct({
+  checkedAt: IsoDateTime,
+  windows: Schema.Array(ServerProviderUsageWindow),
+  zeroSpendCap: Schema.optional(Schema.Literal(true)),
+  needsUsageAccess: Schema.optional(Schema.Literal(true)),
+  unavailable: Schema.optional(
+    Schema.Struct({
+      reason: Schema.Literals(["unsupported", "probeFailed"]),
+    }),
+  ),
+});
+export type OrchestratorMcpProviderUsageLimits = typeof OrchestratorMcpProviderUsageLimits.Type;
+
 export const OrchestratorMcpProviderCapability = Schema.Struct({
   providerInstanceId: ProviderInstanceId,
   driverKind: ProviderDriverKind,
@@ -754,8 +768,41 @@ export const OrchestratorMcpProviderCapability = Schema.Struct({
   canRunChildTask: Schema.Boolean,
   canRunCrossProviderChildTask: Schema.Boolean,
   constraints: Schema.Array(Schema.String),
+  /** Cached quota windows when reported by this enabled provider; omitted otherwise. */
+  usageLimits: Schema.optional(OrchestratorMcpProviderUsageLimits),
 });
 export type OrchestratorMcpProviderCapability = typeof OrchestratorMcpProviderCapability.Type;
+
+export const OrchestratorMcpProviderUsageInput = Schema.Struct({
+  environmentId: OrchestratorMcpEnvironmentTarget,
+  providerInstanceId: Schema.optional(
+    ProviderInstanceId.annotate({
+      description: "Filter to one provider instance id (e.g. codex, claudeAgent, antigravity).",
+    }),
+  ),
+  refresh: Schema.optional(
+    Schema.Boolean.annotate({
+      description:
+        "Default false (cached). Set true to probe providers for fresh quota values (bounded timeout).",
+    }),
+  ),
+});
+export type OrchestratorMcpProviderUsageInput = typeof OrchestratorMcpProviderUsageInput.Type;
+
+export const OrchestratorMcpProviderUsageEntry = Schema.Struct({
+  providerInstanceId: ProviderInstanceId,
+  driverKind: ProviderDriverKind,
+  displayName: Schema.NullOr(Schema.String),
+  canRunChildTask: Schema.Boolean,
+  usageLimits: Schema.NullOr(OrchestratorMcpProviderUsageLimits),
+});
+export type OrchestratorMcpProviderUsageEntry = typeof OrchestratorMcpProviderUsageEntry.Type;
+
+export const OrchestratorMcpProviderUsageResult = Schema.Struct({
+  providers: Schema.Array(OrchestratorMcpProviderUsageEntry),
+  refreshTimedOut: Schema.optional(Schema.Literal(true)),
+});
+export type OrchestratorMcpProviderUsageResult = typeof OrchestratorMcpProviderUsageResult.Type;
 
 /** One message of a conversation moved here from another environment. */
 export const OrchestratorMcpImportedMessage = Schema.Struct({
