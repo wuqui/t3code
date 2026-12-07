@@ -253,7 +253,7 @@ function ProjectFaviconFallback({
       <span
         aria-hidden="true"
         className={cn(
-          "inline-flex size-3.5 shrink-0 items-center justify-center leading-none [container-type:size]",
+          "inline-flex size-3.5 shrink-0 select-none items-center justify-center leading-none [container-type:size]",
           className,
         )}
       >

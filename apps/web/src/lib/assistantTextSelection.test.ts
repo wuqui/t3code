@@ -271,6 +271,28 @@ describe("captureAssistantTextSelection", () => {
       code.data,
     );
   });
+
+  it("ignores leading or trailing aria-hidden icons such as emoji favicons in thread chips", () => {
+    const emoji = textNode("🚙");
+    const chipLabel = textNode("Backups");
+    const rest = textNode(": ready to run.");
+    const trailingIcon = textNode("★");
+    const item = new SelectionNode("LI").append(
+      new SelectionNode("A").append(
+        new SelectionNode("SPAN", "", { "aria-hidden": "true" }).append(
+          new SelectionNode("SPAN").append(emoji),
+        ),
+        new SelectionNode("SPAN").append(chipLabel),
+      ),
+      rest,
+      new SelectionNode("SPAN", "", { "aria-hidden": "true" }).append(trailingIcon),
+    );
+    const source = assistantSource(item);
+    const captured = capture(source, nativeSelection([emoji, 0], [trailingIcon, 1]));
+    expect(captured?.selector).toEqual(selector("Backups: ready to run."));
+    expect(captured?.range.startContainer).toBe(chipLabel);
+    expect(captured?.range.endContainer).toBe(rest);
+  });
 });
 
 describe("createAssistantTextSelector", () => {

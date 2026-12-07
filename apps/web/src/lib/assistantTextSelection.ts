@@ -39,7 +39,9 @@ export function findAssistantCitationSourceAnchor(
 }
 
 const CONTROL_SELECTOR = "button, input, textarea, select, [role=button], [contenteditable]";
-const EXCLUDED_SELECTOR = `${CONTROL_SELECTOR}, ${MARKDOWN_CHROME_SELECTOR}, [hidden], [aria-hidden=true], script, style, template, noscript, svg`;
+const DECORATIVE_EXCLUDED_SELECTOR =
+  "[hidden], [aria-hidden=true], script, style, template, noscript, svg";
+const EXCLUDED_SELECTOR = `${CONTROL_SELECTOR}, ${MARKDOWN_CHROME_SELECTOR}, ${DECORATIVE_EXCLUDED_SELECTOR}`;
 const BLOCK_SELECTOR =
   "address, article, aside, blockquote, dd, div, dl, dt, figcaption, figure, footer, h1, h2, h3, h4, h5, h6, header, hr, li, main, nav, ol, p, pre, section, table, td, th, tr, ul";
 
@@ -113,14 +115,25 @@ function isUnselectable(text: Text): boolean {
   return !!element && !!view && view.getComputedStyle(element).userSelect === "none";
 }
 
+function isDecorativeExcluded(node: Node): boolean {
+  const element = node.nodeType === 1 ? (node as Element) : node.parentElement;
+  return (
+    element !== null &&
+    mathWrapperOf(element) === null &&
+    element.closest(DECORATIVE_EXCLUDED_SELECTOR) !== null
+  );
+}
+
 function selectedTextBoundary(range: Range, node: Node, last: boolean): Text | null {
   if (!range.intersectsNode(node)) return null;
+  if (node.nodeType === 1 && isDecorativeExcluded(node)) return null;
   if (node.nodeType === 3) {
     const text = node as Text;
     const start = node === range.startContainer ? range.startOffset : 0;
     const end = node === range.endContainer ? range.endOffset : text.length;
-    // Triple-click ranges include unselected text from unselectable rows and the next response.
-    return start < end && !isUnselectable(text) ? text : null;
+    // Triple-click ranges include unselected text from unselectable rows and the next response,
+    // and can start or end on aria-hidden icons (such as emoji project favicons in thread chips).
+    return start < end && !isUnselectable(text) && !isDecorativeExcluded(text) ? text : null;
   }
   for (
     let child = last ? node.lastChild : node.firstChild;
