@@ -660,8 +660,12 @@ export interface AcpAdapterV2Flavor {
     tracked?: AcpToolCallState,
   ) => AcpApprovalPresentation | undefined;
   /** What the approval card says for a permission request, where the parsed request says too little. */
-  readonly describeApproval?: (request: EffectAcpSchema.RequestPermissionRequest) =>
+  readonly describeApproval?: (
+    request: EffectAcpSchema.RequestPermissionRequest,
+    trackedToolCall?: AcpToolCallState,
+  ) =>
     | {
+        readonly requestKind?: ProviderRequestKind;
         readonly prompt: string;
         readonly appName?: string;
         readonly reason?: string;
@@ -8537,7 +8541,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                   const presentation = flavor.approvalPresentation?.(params, parsed, tracked);
                   const approvalOptions = flavor.approvalOptions?.(params);
                   const prompt = presentation?.prompt ?? parsed.detail;
-                  const described = flavor.describeApproval?.(params);
+                  const described = flavor.describeApproval?.(params, tracked);
                   return {
                     nativeRequestId: params.toolCall.toolCallId,
                     ...(described === undefined
@@ -8545,7 +8549,14 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                           requestKind: presentation?.requestKind ?? providerRequestKind(parsed.kind),
                           ...(prompt === undefined ? {} : { prompt }),
                         }
-                      : { requestKind: "permission" as const, ...described }),
+                      : {
+                          requestKind: described.requestKind ?? "permission",
+                          prompt: described.prompt,
+                          ...(described.appName === undefined
+                            ? {}
+                            : { appName: described.appName }),
+                          ...(described.reason === undefined ? {} : { reason: described.reason }),
+                        }),
                     ...(approvalOptions === undefined ? {} : { options: approvalOptions }),
                   };
                 })()

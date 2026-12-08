@@ -3,6 +3,7 @@ import {
   type AntigravityAuthMethod,
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
+  type ProviderRequestKind,
   type ProviderSendTurnInput,
   type RuntimeMode,
 } from "@t3tools/contracts";
@@ -32,7 +33,10 @@ import {
   unknownRecord,
   type AcpRuntimePolicy,
 } from "@t3tools/provider-acp/server/clientPolicy";
-import type { AcpSessionModeState } from "@t3tools/provider-acp/server/runtimeModel";
+import type {
+  AcpSessionModeState,
+  AcpToolCallState,
+} from "@t3tools/provider-acp/server/runtimeModel";
 import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
 import { T3_MCP_TOOL_NAMES } from "@t3tools/shared/t3McpToolPresentation";
 import packageJson from "../../../package.json" with { type: "json" };
@@ -352,6 +356,233 @@ export function antigravityMcpApproval(
   };
 }
 
+const ANTIGRAVITY_COMMAND_FIELDS = [
+  "CommandLine",
+  "command_line",
+  "commandLine",
+  "command",
+] as const;
+const ANTIGRAVITY_CWD_FIELDS = [
+  "Cwd",
+  "WorkingDirectory",
+  "working_dir",
+  "workingDir",
+  "cwd",
+] as const;
+const ANTIGRAVITY_REASON_FIELDS = ["Justification", "justification", "Reason", "reason"] as const;
+const ANTIGRAVITY_BYPASS_SANDBOX_FIELDS = [
+  "BypassSandbox",
+  "bypass_sandbox",
+  "bypassSandbox",
+] as const;
+const ANTIGRAVITY_PATH_FIELDS = [
+  "Path",
+  "TargetFile",
+  "AbsolutePath",
+  "File",
+  "DirectoryPath",
+  "SearchPath",
+  "path",
+  "file_path",
+  "filePath",
+  "target_file",
+  "absolute_path",
+] as const;
+
+function extractAntigravityCommand(rawInput: unknown): string | undefined {
+  const record = unknownRecord(rawInput);
+  if (record === undefined) return undefined;
+  for (const field of ANTIGRAVITY_COMMAND_FIELDS) {
+    const value = record[field];
+    if (typeof value === "string" && value.trim() !== "") {
+      return value;
+    }
+  }
+  const executable = typeof record.executable === "string" ? record.executable.trim() : "";
+  if (!executable) return undefined;
+  if (typeof record.args === "string" && record.args.trim() !== "") {
+    return `${executable} ${record.args}`;
+  }
+  if (Array.isArray(record.args)) {
+    const parts = record.args.filter(
+      (entry): entry is string => typeof entry === "string" && entry.trim() !== "",
+    );
+    return parts.length > 0 ? `${executable} ${parts.join(" ")}` : executable;
+  }
+  return executable;
+}
+
+function extractAntigravityCwd(rawInput: unknown): string | undefined {
+  const record = unknownRecord(rawInput);
+  if (record === undefined) return undefined;
+  for (const field of ANTIGRAVITY_CWD_FIELDS) {
+    const value = record[field];
+    if (typeof value === "string" && value.trim() !== "") {
+      return value.trim();
+    }
+  }
+  return undefined;
+}
+
+function extractAntigravityReason(
+  request: EffectAcpSchema.RequestPermissionRequest,
+  trackedToolCall?: AcpToolCallState,
+): string | undefined {
+  const sources = [
+    unknownRecord(request.toolCall.rawInput),
+    unknownRecord(trackedToolCall?.data.rawInput),
+  ];
+  let bypassSandbox = false;
+  let explicitReason: string | undefined;
+  for (const record of sources) {
+    if (record === undefined) continue;
+    if (!bypassSandbox) {
+      bypassSandbox = ANTIGRAVITY_BYPASS_SANDBOX_FIELDS.some((field) => record[field] === true);
+    }
+    if (explicitReason === undefined) {
+      for (const field of ANTIGRAVITY_REASON_FIELDS) {
+        const value = record[field];
+        if (typeof value === "string" && value.trim() !== "") {
+          explicitReason = value.trim();
+          break;
+        }
+      }
+    }
+  }
+  const parts = [
+    ...(bypassSandbox ? ["Runs outside sandbox"] : []),
+    ...(explicitReason !== undefined ? [explicitReason] : []),
+  ];
+  return parts.length > 0 ? parts.join(": ") : undefined;
+}
+
+function collectAntigravityPathsFromSource(
+  source: {
+    readonly locations?: unknown;
+    readonly content?: unknown;
+    readonly rawInput?: unknown;
+  },
+  seen: Set<string>,
+  paths: Array<string>,
+): void {
+  const push = (value: unknown) => {
+    if (typeof value !== "string" || value.trim() === "" || seen.has(value)) return;
+    seen.add(value);
+    paths.push(value);
+  };
+  if (Array.isArray(source.locations)) {
+    for (const entry of source.locations) {
+      push(unknownRecord(entry)?.path);
+    }
+  }
+  if (Array.isArray(source.content)) {
+    for (const entry of source.content) {
+      const record = unknownRecord(entry);
+      if (record?.type === "diff") {
+        push(record.path);
+      }
+    }
+  }
+  const rawInput = unknownRecord(source.rawInput);
+  if (rawInput !== undefined) {
+    for (const field of ANTIGRAVITY_PATH_FIELDS) {
+      push(rawInput[field]);
+    }
+  }
+}
+
+function extractAntigravityPaths(
+  request: EffectAcpSchema.RequestPermissionRequest,
+  trackedToolCall?: AcpToolCallState,
+): ReadonlyArray<string> {
+  const seen = new Set<string>();
+  const paths: Array<string> = [];
+  collectAntigravityPathsFromSource(request.toolCall, seen, paths);
+  if (Array.isArray(trackedToolCall?.changedPaths)) {
+    for (const path of trackedToolCall.changedPaths) {
+      if (typeof path === "string" && path.trim() !== "" && !seen.has(path)) {
+        seen.add(path);
+        paths.push(path);
+      }
+    }
+  }
+  if (trackedToolCall !== undefined) {
+    collectAntigravityPathsFromSource(
+      {
+        locations: trackedToolCall.data.locations,
+        content: trackedToolCall.data.content,
+        rawInput: trackedToolCall.data.rawInput,
+      },
+      seen,
+      paths,
+    );
+  }
+  return paths;
+}
+
+/**
+ * What an Antigravity approval card shows: MCP tool/server/args, shell command (+ cwd), or
+ * changed/read file path(s), falling back to the tracked tool call when `session/request_permission`
+ * carries only a generic title like "Ran command" or "Changed files".
+ */
+export function antigravityApprovalDescription(
+  request: EffectAcpSchema.RequestPermissionRequest,
+  rules: AntigravityPermissionRules = NO_PERMISSION_RULES,
+  trackedToolCall?: AcpToolCallState,
+):
+  | {
+      readonly requestKind?: ProviderRequestKind;
+      readonly prompt: string;
+      readonly appName?: string;
+      readonly reason?: string;
+    }
+  | undefined {
+  const mcp = antigravityMcpApproval(request, rules);
+  if (mcp !== undefined) {
+    return { requestKind: "permission", ...mcp };
+  }
+  const kind = request.toolCall.kind ?? trackedToolCall?.kind;
+  const reason = extractAntigravityReason(request, trackedToolCall);
+  if (kind === undefined || kind === "execute" || kind === "other") {
+    const command =
+      extractAntigravityCommand(request.toolCall.rawInput) ??
+      extractAntigravityCommand(trackedToolCall?.data.rawInput) ??
+      (trackedToolCall?.command !== undefined && trackedToolCall.command.trim() !== ""
+        ? trackedToolCall.command
+        : undefined);
+    if (command !== undefined) {
+      const cwd =
+        extractAntigravityCwd(request.toolCall.rawInput) ??
+        extractAntigravityCwd(trackedToolCall?.data.rawInput) ??
+        (typeof trackedToolCall?.data.cwd === "string" && trackedToolCall.data.cwd.trim() !== ""
+          ? trackedToolCall.data.cwd.trim()
+          : undefined);
+      return {
+        requestKind: "command",
+        prompt: cwd === undefined ? command : `${command}\ncwd ${cwd}`,
+        ...(reason === undefined ? {} : { reason }),
+      };
+    }
+  }
+  if (
+    kind === "edit" ||
+    kind === "delete" ||
+    kind === "move" ||
+    kind === "read" ||
+    kind === "search"
+  ) {
+    const paths = extractAntigravityPaths(request, trackedToolCall);
+    if (paths.length > 0) {
+      return {
+        requestKind: kind === "read" || kind === "search" ? "file-read" : "file-change",
+        prompt: paths.join("\n"),
+        ...(reason === undefined ? {} : { reason }),
+      };
+    }
+  }
+  return undefined;
+}
+
 /**
  * agy forwards MCP calls to the client even when its own `permissions` rules allow them, so T3
  * answers those rules itself: deny wins over allow.
@@ -387,9 +618,9 @@ export function antigravitySessionApprovalKey(
   ) {
     return `mcp(${rawInput.ServerName}/${proxiedTool})`;
   }
-  if (typeof rawInput?.CommandLine === "string") {
-    const command = rawInput.CommandLine.trim();
-    return command ? `command(${command})` : undefined;
+  const command = extractAntigravityCommand(request.toolCall.rawInput)?.trim();
+  if (command) {
+    return `command(${command})`;
   }
   // The title joins server and tool with "_", which both may contain, so keep the whole name.
   const mcpName = ANTIGRAVITY_MCP_TITLE.exec(title)?.groups?.name;

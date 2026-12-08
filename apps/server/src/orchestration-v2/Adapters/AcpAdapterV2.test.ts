@@ -7019,6 +7019,122 @@ describe("AcpAdapterV2", () => {
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 
+  it.effect("passes the tracked tool call and custom requestKind through describeApproval", () =>
+    Effect.gen(function* () {
+      const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      type RuntimeService = AcpSessionRuntime.AcpSessionRuntime["Service"];
+      let requestPermission: Parameters<RuntimeService["handleRequestPermission"]>[0] | undefined;
+      let sessionUpdate: Parameters<RuntimeService["handleSessionUpdate"]>[0] | undefined;
+      const makeRuntime = makeMockRuntime({
+        childProcessSpawner,
+        mockAgentPath: yield* bundledMockAgentPath,
+        wrapRuntime: (runtime) => ({
+          ...runtime,
+          handleRequestPermission: (handler) =>
+            Effect.sync(() => {
+              requestPermission = handler;
+            }).pipe(Effect.andThen(runtime.handleRequestPermission(handler))),
+          handleSessionUpdate: (handler) =>
+            Effect.sync(() => {
+              sessionUpdate = handler;
+            }).pipe(Effect.andThen(runtime.handleSessionUpdate(handler))),
+          prompt: () =>
+            Effect.gen(function* () {
+              const handleSessionUpdate = sessionUpdate;
+              const handleRequestPermission = requestPermission;
+              if (handleSessionUpdate === undefined || handleRequestPermission === undefined) {
+                return yield* Effect.die(
+                  "ACP runtime must register permission and session handlers",
+                );
+              }
+              yield* handleSessionUpdate({
+                sessionId: "mock-session-1",
+                update: {
+                  sessionUpdate: "tool_call",
+                  toolCallId: "cmd-1",
+                  title: "Ran command",
+                  kind: "execute",
+                  status: "pending",
+                  rawInput: { command: "git status --short" },
+                },
+              });
+              yield* handleRequestPermission(
+                {
+                  sessionId: "mock-session-1",
+                  toolCall: {
+                    toolCallId: "cmd-1",
+                    title: "Ran command",
+                    kind: "execute",
+                    rawInput: {},
+                  },
+                  options: [{ optionId: "allow-once", name: "Allow", kind: "allow_once" }],
+                },
+                { requestId: "cmd-1-request", method: "session/request_permission" },
+              );
+              return { stopReason: "end_turn" as const };
+            }),
+        }),
+      });
+      const instanceId = ProviderInstanceId.make("acp-test-described-tracked-approval");
+      const adapter = yield* makeAcpAdapterV2({
+        instanceId,
+        flavor: {
+          driver: ACP_TEST_DRIVER,
+          capabilities: AcpProviderCapabilitiesV2,
+          interruptPromptOnCancel: true,
+          describeApproval: (_request, tracked) =>
+            tracked?.command ? { requestKind: "command", prompt: tracked.command } : undefined,
+          makeRuntime,
+        },
+        selfInvocation: yield* resolveSelfInvocation(),
+        clientTerminals: {},
+      });
+      const threadId = ThreadId.make("thread-acp-described-tracked-approval");
+      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        runtimeMode: "approval-required",
+        interactionMode: "default",
+        cwd: process.cwd(),
+      });
+      const modelSelection = { instanceId, model: "default" } as const;
+      const runtime = yield* adapter.openSession({
+        threadId,
+        providerSessionId: ProviderSessionId.make("provider-session-acp-described-tracked"),
+        modelSelection,
+        runtimePolicy,
+      });
+      const providerThread = yield* runtime.ensureThread({
+        threadId,
+        modelSelection,
+        runtimePolicy,
+      });
+      yield* runtime
+        .startTurn(
+          makeTurnInput({
+            threadId,
+            providerThread,
+            instanceId,
+            runtimePolicy,
+            now: yield* DateTime.now,
+          }),
+        )
+        .pipe(Effect.forkScoped);
+      const card = Option.getOrThrow(
+        yield* runtime.events.pipe(
+          Stream.filter(
+            (event) =>
+              event.type === "turn_item.updated" && event.turnItem.type === "approval_request",
+          ),
+          Stream.runHead,
+        ),
+      );
+      if (card.type !== "turn_item.updated" || card.turnItem.type !== "approval_request") {
+        return yield* Effect.die("Expected an approval card");
+      }
+      assert.strictEqual(card.turnItem.requestKind, "command");
+      assert.strictEqual(card.turnItem.prompt, "git status --short");
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
   it.effect("remembers Allow for this session by the flavor's key until the session ends", () =>
     Effect.gen(function* () {
       const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;

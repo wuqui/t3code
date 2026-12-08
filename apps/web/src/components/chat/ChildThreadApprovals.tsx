@@ -45,13 +45,17 @@ export function ThreadApprovalCard({ entry }: { entry: ChildThreadApproval }) {
       ) : (
         <ApprovalText text={approval.detail || approval.requestKind} />
       )}
-      {approval.appName ? <p className="mt-2 text-muted-foreground">{approval.appName}</p> : null}
+      {approval.appName ? (
+        <p className="mt-2 text-muted-foreground wrap-anywhere">{approval.appName}</p>
+      ) : null}
       {approval.responseCapability !== "live" ? (
         <p className="mt-2 text-warning">
           <T>Provider process is gone. Interrupt or restart the child thread to respond.</T>
         </p>
       ) : null}
-      {approval.reason ? <p className="mt-2 text-muted-foreground">{approval.reason}</p> : null}
+      {approval.reason ? (
+        <p className="mt-2 text-muted-foreground select-text wrap-anywhere">{approval.reason}</p>
+      ) : null}
       {approval.fullAccessOverride ? (
         <p className="mt-2 text-muted-foreground">
           {fullAccessOverrideExplanation(approval.fullAccessOverride, messages)}

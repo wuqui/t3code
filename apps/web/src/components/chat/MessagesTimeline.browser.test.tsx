@@ -2442,3 +2442,68 @@ it("renders lone in-progress tools on settled failed turns in WorkGroupSection",
     expect(row?.textContent).toContain("git status");
   });
 });
+
+it("shows command with cwd and file-change paths immediately outside collapsed work", async () => {
+  setup();
+  const fixture = makeStreamingTimelineFixture();
+  const source = fixture.visibleTurnItems[4]!;
+  if (source.item.type !== "dynamic_tool") throw new Error("Expected fixture tool");
+  const sourceItem = source.item;
+  const commandRequest = RuntimeRequestId.make("command-with-cwd");
+  const fileChangeRequest = RuntimeRequestId.make("file-change-paths");
+  const approvals: PendingApproval[] = [
+    {
+      requestId: commandRequest,
+      requestKind: "command",
+      createdAt: fixture.time(6),
+      detail: "git push origin main\ncwd /workspace/app",
+      responseCapability: "live",
+    },
+    {
+      requestId: fileChangeRequest,
+      requestKind: "file-change",
+      createdAt: fixture.time(6),
+      detail: "/workspace/app/src/index.ts",
+      responseCapability: "live",
+    },
+  ];
+  const entries = deriveTimelineEntriesFromVisibleTurnItems({
+    visibleTurnItems: [
+      source,
+      ...approvals.map((approval, index) => ({
+        ...source,
+        position: source.position + index + 1,
+        sourceItemId: TurnItemId.make(`visible-approval-${index}`),
+        item: {
+          ...sourceItem,
+          id: TurnItemId.make(`visible-approval-${index}`),
+          type: "approval_request" as const,
+          status: "waiting" as const,
+          requestId: approval.requestId,
+          requestKind: approval.requestKind,
+          prompt: approval.detail,
+        },
+      })),
+    ],
+    optimisticMessages: [],
+  });
+  await using screen = await renderElement(
+    <MessagesTimeline
+      {...baseProps()}
+      timelineEntries={entries}
+      pendingApprovals={approvals}
+      canOperateThread
+      onRespondToApproval={vi.fn(async () => {})}
+      isWorking
+      runningRunId={fixture.runId}
+    />,
+  );
+  await expect.element(screen.getByRole("group", { name: "Command approval" })).toBeVisible();
+  await expect
+    .element(screen.getByLabelText("Command", { exact: true }))
+    .toHaveTextContent("git push origin main cwd /workspace/app");
+  await expect.element(screen.getByRole("group", { name: "File change approval" })).toBeVisible();
+  await expect
+    .element(screen.getByLabelText("File change", { exact: true }))
+    .toHaveTextContent("/workspace/app/src/index.ts");
+});

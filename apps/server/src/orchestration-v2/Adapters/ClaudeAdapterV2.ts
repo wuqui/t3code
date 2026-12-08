@@ -5129,7 +5129,13 @@ function summarizeClaudeToolRequest(toolName: string, input: ClaudeNativeToolInp
   if (command !== undefined) {
     return `${toolName}: ${withoutTrailingHighSurrogate(command.slice(0, 400))}`;
   }
-  const path = firstStringInputField(input, ["file_path", "path", "filename", "fileName"]);
+  const path = firstStringInputField(input, [
+    "file_path",
+    "notebook_path",
+    "path",
+    "filename",
+    "fileName",
+  ]);
   if (path !== undefined) {
     return `${toolName}: ${withoutTrailingHighSurrogate(path.slice(0, 400))}`;
   }
@@ -14600,10 +14606,22 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           }
 
           const requestKind = providerRequestKindFromClaudeTool(toolName);
-          // The user approves the command itself; Claude's title and description only summarize it.
+          // The user approves the command or file target itself; Claude's title, description, and
+          // decisionReason only summarize or explain why it asked (decisionReason goes to `reason`).
           const command = inputRecordValue(nativeToolInput, "command");
+          const fileTarget =
+            requestKind === "file-change" || requestKind === "file-read"
+              ? firstStringInputField(nativeToolInput, [
+                  "file_path",
+                  "notebook_path",
+                  "path",
+                  "filename",
+                  "fileName",
+                ])
+              : undefined;
           const prompt =
             (typeof command === "string" && command.trim() !== "" ? command : undefined) ??
+            (fileTarget !== undefined ? `${toolName}: ${fileTarget}` : undefined) ??
             callbackOptions.title ??
             callbackOptions.description ??
             callbackOptions.decisionReason ??

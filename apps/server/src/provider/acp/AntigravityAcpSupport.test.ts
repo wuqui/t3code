@@ -10,6 +10,7 @@ import type * as EffectAcpSchema from "effect-acp/compat";
 
 import { resolveAttachmentPath } from "../../attachmentStore.ts";
 import {
+  antigravityApprovalDescription,
   applyAntigravityAcpModelSelection,
   antigravityMcpApproval,
   antigravityPermissionDisposition,
@@ -302,6 +303,100 @@ describe("antigravityPermissionDisposition with profile rules", () => {
     });
     expect(antigravityMcpApproval(request("Run ls", { CommandLine: "ls" }))).toBeUndefined();
     expect(antigravityMcpApproval(request("Edit file"))).toBeUndefined();
+  });
+
+  it("describes shell commands, cwd, and file paths instead of generic titles", () => {
+    // MCP calls stay permission approvals with server, tool and arguments.
+    expect(
+      antigravityApprovalDescription(
+        request("Run mcp_fastmail_draft_email?", { to: "a@b.c" }),
+        rules,
+      ),
+    ).toEqual({
+      requestKind: "permission",
+      prompt: "fastmail/draft_email",
+      appName: "fastmail",
+      reason: '{"to":"a@b.c"}',
+    });
+
+    // Shell command with PascalCase CommandLine + Cwd + BypassSandbox preserves command edges verbatim.
+    expect(
+      antigravityApprovalDescription(
+        request("Ran command", {
+          CommandLine: "git push origin main\r",
+          Cwd: "/workspace/app",
+          BypassSandbox: true,
+        }),
+        rules,
+      ),
+    ).toEqual({
+      requestKind: "command",
+      prompt: "git push origin main\r\ncwd /workspace/app",
+      reason: "Runs outside sandbox",
+    });
+
+    // Shell command where request_permission carries only a generic title falls back to the tracked tool call.
+    expect(
+      antigravityApprovalDescription(request("handoff_request", {}), rules, {
+        toolCallId: "call-1",
+        kind: "execute",
+        command: "npm test",
+        data: { cwd: "/workspace/app" },
+      }),
+    ).toEqual({
+      requestKind: "command",
+      prompt: "npm test\ncwd /workspace/app",
+    });
+
+    // File change pulls deduplicated paths from locations, diff content, rawInput, and tracked call.
+    expect(
+      antigravityApprovalDescription(
+        {
+          sessionId: "session-1",
+          toolCall: {
+            toolCallId: "call-edit",
+            title: "Changed files",
+            kind: "edit",
+            locations: [{ path: "/workspace/src/a.ts" }],
+            rawInput: { TargetFile: "/workspace/src/a.ts" },
+          },
+          options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }],
+        },
+        rules,
+        {
+          toolCallId: "call-edit",
+          kind: "edit",
+          changedPaths: ["/workspace/src/b.ts"],
+          data: {},
+        },
+      ),
+    ).toEqual({
+      requestKind: "file-change",
+      prompt: "/workspace/src/a.ts\n/workspace/src/b.ts",
+    });
+
+    // File read pulls AbsolutePath when locations are omitted.
+    expect(
+      antigravityApprovalDescription(
+        {
+          sessionId: "session-1",
+          toolCall: {
+            toolCallId: "call-read",
+            title: "Read file",
+            kind: "read",
+            rawInput: { AbsolutePath: "/workspace/README.md" },
+          },
+          options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }],
+        },
+        rules,
+      ),
+    ).toEqual({
+      requestKind: "file-read",
+      prompt: "/workspace/README.md",
+    });
+
+    // Sparse requests with neither command nor paths fall back to the generic ACP parser.
+    expect(antigravityApprovalDescription(request("Ran command"), rules)).toBeUndefined();
   });
 
   it("keys session approvals by tool, never for a tool a deny or ask rule names", () => {
