@@ -13201,5 +13201,6 @@
   "3e887183b5762f70": "proactivo abrir automáticamente diff pull request pr panel derecho agente finalización",
   "38381dde8eb11b65": [["count"], " approvals waiting"],
   "770ab872c60e54b1": ["Approval waiting: ", ["title"]],
-  "87f5d0c61b335f38": "Consulta el uso en ChatGPT con tu cuenta conectada."
+  "87f5d0c61b335f38": "Consulta el uso en ChatGPT con tu cuenta conectada.",
+  "d64ce58b652c5c28": "El archivo cambió y se volvió a cargar. Marca la casilla de nuevo."
 }

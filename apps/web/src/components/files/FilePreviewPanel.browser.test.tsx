@@ -18,6 +18,7 @@ const state = vi.hoisted(() => ({
   fileRefresh: vi.fn(),
   optimistic: null as ProjectReadFileResult | null,
   optimisticListeners: new Set<() => void>(),
+  onDisk: null as string | null,
   writeFile: vi.fn(),
   assetUrl: { _tag: "Loading" } as import("~/assets/assetUrls").AssetUrlState,
   assetUrlForRevision: null as
@@ -31,11 +32,19 @@ const state = vi.hoisted(() => ({
   diffWorkersReady: true,
 }));
 
-vi.mock(import("@t3tools/client-runtime/state/runtime"), async (original) => ({
-  ...(await original()),
-  runAtomCommand: ((_registry: unknown, _command: unknown, request: unknown) =>
-    state.writeFile(request)) as never,
-}));
+vi.mock(import("@t3tools/client-runtime/state/runtime"), async (original) => {
+  const actual = await original();
+  return {
+    ...actual,
+    runAtomCommand: ((_registry: unknown, _command: unknown, request: unknown) =>
+      state.writeFile(request)) as never,
+    // Task saves reread the file; asset URL queries keep the real runner.
+    executeAtomQuery: ((...args: Parameters<typeof actual.executeAtomQuery>) =>
+      state.onDisk === null
+        ? actual.executeAtomQuery(...args)
+        : Promise.resolve(AsyncResult.success({ ...state.file, contents: state.onDisk }))) as never,
+  };
+});
 vi.mock(import("~/state/session"), async (original) => ({
   ...(await original()),
   readEnvironmentScope: () => true,
@@ -215,6 +224,10 @@ vi.mock(import("./projectFilesQueryState"), async (original) => ({
     state.optimistic = { relativePath, contents, truncated: false, byteLength: contents.length };
     for (const listener of state.optimisticListeners) listener();
   },
+  clearProjectFileQueryData: () => {
+    state.optimistic = null;
+    for (const listener of state.optimisticListeners) listener();
+  },
   confirmProjectFileQueryData: () => true,
 }));
 
@@ -235,6 +248,7 @@ function setup() {
   state.readError = null;
   state.fileRefresh.mockReset();
   state.optimistic = null;
+  state.onDisk = null;
   state.assetUrl = { _tag: "Loading" };
   state.assetUrlForRevision = null;
   state.assetResources = [];
@@ -886,8 +900,9 @@ describe("rendered Markdown task saves", () => {
     expect(state.writeFile).not.toHaveBeenCalled();
   });
 
-  it("still toggles and saves tasks from a complete read", async () => {
+  it("still toggles and saves tasks from a complete read, onto what is on disk now", async () => {
     using _settings = setup();
+    state.onDisk = "- [ ] Keep the rest of this file\n- [ ] Added on disk meanwhile\n";
     await using screen = await render(markdownPreview(false));
     // The virtualized list mounts its pieces after measuring the viewport.
     await expect.element(screen.getByRole("checkbox")).toBeInTheDocument();
@@ -902,10 +917,23 @@ describe("rendered Markdown task saves", () => {
       input: {
         cwd: "/workspace",
         relativePath: "tasks.md",
-        contents: "- [x] Keep the rest of this file\n",
+        contents: "- [x] Keep the rest of this file\n- [ ] Added on disk meanwhile\n",
         ifRevisions: [],
       },
     });
+  });
+
+  it("reloads instead of saving when the tapped task's line changed on disk", async () => {
+    using _settings = setup();
+    state.onDisk = "- [ ] Inserted above\n- [ ] Keep the rest of this file\n";
+    await using screen = await render(markdownPreview(false));
+    await expect.element(screen.getByRole("checkbox")).toBeInTheDocument();
+    using _timers = fakeTimers();
+    const checkbox = screen.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    await act(async () => checkbox.click());
+    await vi.advanceTimersByTimeAsync(500);
+    expect(state.writeFile).not.toHaveBeenCalled();
+    expect(state.optimistic).toBeNull();
   });
 });
 

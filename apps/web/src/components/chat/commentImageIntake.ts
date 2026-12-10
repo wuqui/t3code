@@ -1,7 +1,7 @@
 import type { ClipboardEvent } from "react";
 
 import type { ComposerImageAttachment } from "../../composerDraftStore";
-import { formatInlineContextReference } from "~/lib/composerContextReferences";
+import { formatInlineContextReference } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 import { imageContextReference } from "~/lib/composerContextRecords";
 
 import { classifyComposerAttachmentFile } from "./composerAttachmentFiles";

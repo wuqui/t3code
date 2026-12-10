@@ -13265,5 +13265,6 @@
   "3e887183b5762f70": "proactif ouvrir automatiquement diff pull request pr panneau de droite agent fin",
   "38381dde8eb11b65": [["count"], " approvals waiting"],
   "770ab872c60e54b1": ["Approval waiting: ", ["title"]],
-  "87f5d0c61b335f38": "Consultez l’utilisation dans ChatGPT avec votre compte connecté."
+  "87f5d0c61b335f38": "Consultez l’utilisation dans ChatGPT avec votre compte connecté.",
+  "d64ce58b652c5c28": "Le fichier a changé et a été rechargé. Cochez à nouveau la case."
 }

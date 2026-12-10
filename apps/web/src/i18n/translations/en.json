@@ -12667,5 +12667,6 @@
   "3e887183b5762f70": "proactive automatically open diff pull request pr right panel agent completion",
   "38381dde8eb11b65": [["count"], " approvals waiting"],
   "770ab872c60e54b1": ["Approval waiting: ", ["title"]],
-  "87f5d0c61b335f38": "View usage in ChatGPT with your connected account."
+  "87f5d0c61b335f38": "View usage in ChatGPT with your connected account.",
+  "d64ce58b652c5c28": "The file changed, so it was reloaded. Tick the box again."
 }

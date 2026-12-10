@@ -33,6 +33,7 @@ import {
 } from "@t3tools/shared/filePreview";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import * as Atom from "effect/reactivity/Atom";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   uniformLineEndings,
   VirtualizedFile,
@@ -52,6 +53,7 @@ import { DiffWorkerPoolProvider } from "../DiffWorkerPoolProvider";
 import { useEditableAfterHighlight } from "./useEditableAfterHighlight";
 import { useFilesystemReadAccess } from "~/state/filesystem";
 import {
+  executeAtomQuery,
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
@@ -92,7 +94,7 @@ import { PREFERRED_HIGHLIGHTER } from "~/lib/syntaxHighlighting";
 import { cn } from "~/lib/utils";
 import { requestWorkspaceFocus } from "~/lib/workspaceFocus";
 import type { ChatFileAttachment } from "~/types";
-import { isHostPath } from "@t3tools/shared/path";
+import { isHostPath, resolveWorkspaceFilePath } from "@t3tools/shared/path";
 import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
 import { ScrollArea } from "~/components/ui/scroll-area";
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
@@ -183,19 +185,28 @@ import {
   shouldShowFileExplorer,
   workspaceAssetResource,
 } from "./filePreviewMode";
-import { setMarkdownTaskChecked } from "@t3tools/shared/markdownTaskEdits";
+import {
+  rebaseMarkdownTaskChecked,
+  setMarkdownTaskChecked,
+} from "@t3tools/shared/markdownTaskEdits";
+import { fileContentRevision } from "@t3tools/shared/fileContentRevision";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
 import {
   changeFileSaveSession,
   dropFileDraft,
+  type FileSaveTarget,
   saveOverChangedFile,
   useFileSaveSession,
 } from "./fileSaveSessions";
 import { revisionedQuery } from "@t3tools/client-runtime/state/revisionedQuery";
 import {
+  clearProjectFileQueryData,
   getOptimisticProjectFileQueryData,
   getProjectFileContents,
   getProjectFileQueryAtom,
+  getUnsavedProjectFile,
   setProjectFileQueryData,
+  updateUnsavedProjectFile,
   useProjectFileQuery,
 } from "./projectFilesQueryState";
 
@@ -233,6 +244,8 @@ interface FilePreviewPanelProps {
   workspaceMutationId: string | null;
   /** The file sits on another environment, where this thread does not exist: read it by folder. */
   foreignThread?: boolean;
+  /** The file lies outside the thread's workspace, so comments name it by absolute path. */
+  commentsByAbsolutePath?: boolean;
 }
 
 const MermaidFilePreview = lazy(() =>
@@ -1067,6 +1080,7 @@ interface EditableFileSurfaceProps {
   projectId?: ProjectId | undefined;
   cwd: string;
   relativePath: string;
+  commentFilePath: string;
   composerDraftTarget: ScopedThreadRef | DraftId;
   contents: string;
   resolvedTheme: "light" | "dark";
@@ -1087,6 +1101,7 @@ function EditableFileSurface({
   projectId,
   cwd,
   relativePath,
+  commentFilePath,
   composerDraftTarget,
   contents,
   resolvedTheme,
@@ -1217,7 +1232,7 @@ function EditableFileSurface({
           composerDraftTarget,
           buildFileReviewComment({
             id: entry.id,
-            filePath: relativePath,
+            filePath: commentFilePath,
             startLine: entry.startLine,
             endLine: entry.endLine,
             text: entry.text,
@@ -1253,7 +1268,7 @@ function EditableFileSurface({
         composerDraftTarget,
         buildFileReviewComment({
           id: entry.id,
-          filePath: relativePath,
+          filePath: commentFilePath,
           startLine: entry.startLine,
           endLine: entry.endLine,
           text,
@@ -1539,10 +1554,49 @@ function EditableFileSurface({
   );
 }
 
+/**
+ * Saves a checkbox tap onto the file as it is on disk now: the panel can show an outdated copy, and
+ * saving the whole copy would undo whatever changed meanwhile.
+ */
+async function saveTaskToggleOnLatest(
+  target: FileSaveTarget,
+  seenContents: string,
+  markerOffset: number,
+  checked: boolean,
+  m: MessageResolver,
+) {
+  const { environmentId, cwd, relativePath } = target;
+  const latest = await executeAtomQuery(
+    appAtomRegistry,
+    getProjectFileQueryAtom(environmentId, cwd, relativePath),
+    { label: "file task toggle", reportFailure: false, refresh: true },
+  );
+  const latestContents = AsyncResult.isSuccess(latest) ? latest.value.contents : seenContents;
+  const rebased = rebaseMarkdownTaskChecked(seenContents, latestContents, markerOffset, checked);
+  if (rebased === null) {
+    clearProjectFileQueryData(environmentId, cwd, relativePath);
+    toastManager.add({
+      type: "warning",
+      title: m(msg("The file changed, so it was reloaded. Tick the box again.")),
+    });
+    return;
+  }
+  const current = getOptimisticProjectFileQueryData(environmentId, cwd, relativePath)?.contents;
+  // Another tap meanwhile was made on this tap's result and saves it; it must not be overwritten.
+  if (current !== setMarkdownTaskChecked(seenContents, markerOffset, checked)) return;
+  setProjectFileQueryData(environmentId, cwd, relativePath, rebased, latestContents);
+  // The draft was made on the shown text, but the tap now sits on what the file holds.
+  updateUnsavedProjectFile(environmentId, cwd, relativePath, {
+    replaces: [fileContentRevision(latestContents)],
+  });
+  changeFileSaveSession(target, rebased);
+}
+
 function RenderedMarkdownSurface({
   environmentId,
   cwd,
   relativePath,
+  commentFilePath,
   contents,
   threadRef,
   workspaceMutationId,
@@ -1562,18 +1616,25 @@ function RenderedMarkdownSurface({
   readOnly: boolean;
   workspaceMutationId: string | null;
 }) {
+  const m = useMessages();
   const saveTarget = { environmentId, cwd, relativePath };
   useFileSaveSession(saveTarget, onPendingChange);
   const math = useClientSettings((settings) => settings.mathRenderingEnabled);
   const onTaskListChange = readOnly
     ? undefined
     : ({ markerOffset, checked }: { readonly markerOffset: number; readonly checked: boolean }) => {
-        const currentContents =
+        const seenContents =
           getOptimisticProjectFileQueryData(environmentId, cwd, relativePath)?.contents ?? contents;
-        const nextContents = setMarkdownTaskChecked(currentContents, markerOffset, checked);
-        if (nextContents === currentContents) return;
-        setProjectFileQueryData(environmentId, cwd, relativePath, nextContents, currentContents);
-        changeFileSaveSession(saveTarget, nextContents);
+        const nextContents = setMarkdownTaskChecked(seenContents, markerOffset, checked);
+        if (nextContents === seenContents) return;
+        const hasUnsavedEdits = getUnsavedProjectFile(environmentId, cwd, relativePath) !== null;
+        setProjectFileQueryData(environmentId, cwd, relativePath, nextContents, seenContents);
+        // Unsaved edits already say which text on disk they replace, as typing does.
+        if (hasUnsavedEdits) {
+          changeFileSaveSession(saveTarget, nextContents);
+          return;
+        }
+        void saveTaskToggleOnLatest(saveTarget, seenContents, markerOffset, checked, m);
       };
   const addReviewComment = useComposerDraftStore((store) => store.addReviewComment);
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -1582,7 +1643,7 @@ function RenderedMarkdownSurface({
       composerDraftTarget,
       renderedQuoteReviewComment({
         id: nextFileCommentId(),
-        filePath: relativePath,
+        filePath: commentFilePath,
         source: contents,
         quote,
         comment,
@@ -1610,7 +1671,7 @@ function RenderedMarkdownSurface({
       <DomQuoteCommentMarks
         rootRef={viewportRef}
         draftTarget={composerDraftTarget}
-        belongs={(comment) => comment.filePath === relativePath}
+        belongs={(comment) => comment.filePath === commentFilePath}
       />
     </div>
   );
@@ -1679,6 +1740,7 @@ function FilePreviewPanelContent({
   selectedFilePending,
   workspaceMutationId,
   foreignThread = false,
+  commentsByAbsolutePath = false,
 }: FilePreviewPanelProps) {
   const handlePendingChange = useStableCallback((path: string, pending: boolean) => {
     if (pending) useRightPanelStore.getState().keepFile(threadRef, path);
@@ -1686,6 +1748,8 @@ function FilePreviewPanelContent({
   });
   const relativePath =
     attachment === undefined ? resolveFilePreviewPath(requestedPath, cwd) : requestedPath;
+  const commentPath = (path: string) =>
+    commentsByAbsolutePath ? resolveWorkspaceFilePath(path, cwd) : path;
   // A draft has no thread yet, and another environment does not know this one.
   const assetsByFolder = typeof composerDraftTarget === "string" || foreignThread;
   const addReviewComment = useComposerDraftStore((store) => store.addReviewComment);
@@ -2390,7 +2454,7 @@ function FilePreviewPanelContent({
             />
           ) : relativePath && renderBrowserFile && absolutePath ? (
             <QuoteCommentTargetContext
-              value={{ draftTarget: composerDraftTarget, filePath: relativePath }}
+              value={{ draftTarget: composerDraftTarget, filePath: commentPath(relativePath) }}
             >
               <WorkspaceBrowserPreview
                 key={absolutePath}
@@ -2410,7 +2474,7 @@ function FilePreviewPanelContent({
                           composerDraftTarget,
                           buildQuoteReviewComment({
                             id: nextFileCommentId(),
-                            filePath: relativePath,
+                            filePath: commentPath(relativePath),
                             page: quote.page,
                             text: comment,
                             quote,
@@ -2427,7 +2491,7 @@ function FilePreviewPanelContent({
                           composerDraftTarget,
                           renderedQuoteReviewComment({
                             id: nextFileCommentId(),
-                            filePath: relativePath,
+                            filePath: commentPath(relativePath),
                             source: file.data?.contents,
                             quote,
                             comment,
@@ -2526,6 +2590,7 @@ function FilePreviewPanelContent({
                 environmentId={environmentId}
                 cwd={cwd}
                 relativePath={relativePath}
+                commentFilePath={commentPath(relativePath)}
                 threadRef={threadRef}
                 contents={file.data.contents}
                 // A refresh re-mints embedded images too; their cached URLs keep the old bytes.
@@ -2565,6 +2630,7 @@ function FilePreviewPanelContent({
                   projectId={projectId}
                   cwd={cwd}
                   relativePath={relativePath}
+                  commentFilePath={commentPath(relativePath)}
                   composerDraftTarget={composerDraftTarget}
                   contents={file.data.contents}
                   resolvedTheme={resolvedTheme}
