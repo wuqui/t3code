@@ -374,6 +374,9 @@ export type ChatWidth = typeof ChatWidth.Type;
 export const HtmlPreviewWidth = Schema.Literals(["chat", "wide", "full"]);
 export type HtmlPreviewWidth = typeof HtmlPreviewWidth.Type;
 
+export const McpAppViewMode = Schema.Literals(["collapsed", "expanded"]);
+export type McpAppViewMode = typeof McpAppViewMode.Type;
+
 /** How the composer shows reasoning effort: the level's name, or rising bars. */
 export const EffortDisplay = Schema.Literals(["label", "bars"]);
 export type EffortDisplay = typeof EffortDisplay.Type;
@@ -705,6 +708,10 @@ export const ClientSettingsSchema = Schema.Struct({
   telemetryTier: SavedTelemetryTier,
   /** When the user made the choice, so a newer choice on a host is not lowered by an older one. */
   telemetryTierUpdatedAt: Schema.optionalKey(IsoDateTime),
+  // How MCP app views in the conversation start out; an app waiting for the user always shows.
+  mcpAppViewMode: McpAppViewMode.pipe(
+    Schema.withDecodingDefault(Effect.succeed("collapsed" as const)),
+  ),
 });
 export type ClientSettings = typeof ClientSettingsSchema.Type;
 
