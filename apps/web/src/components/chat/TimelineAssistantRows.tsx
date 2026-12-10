@@ -13,7 +13,7 @@ import { T, useGT, useMessages } from "gt-react";
 import { use, useState } from "react";
 import { type ChatMessage } from "../../types";
 import ChatMarkdown from "../ChatMarkdown";
-import { GitForkIcon, ReplyIcon } from "lucide-react";
+import { ChevronRightIcon, GitForkIcon, ReplyIcon } from "lucide-react";
 import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
 import { responseContextRecord } from "~/lib/composerContextRecords";
 import { Button } from "../ui/button";
@@ -25,6 +25,7 @@ import { MessageCopyButton } from "./MessageCopyButton";
 import { AssistantCitationSource } from "./AssistantCitationSource";
 import { resolveAssistantMessageCopyState } from "./MessagesTimeline.logic";
 import { cn } from "~/lib/utils";
+import { useClientSettings } from "~/hooks/useSettings";
 import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../timestampFormat";
 import { readThreadTurnItems } from "../../state/entities";
 import { useV2ItemSupport } from "../../state/v2ItemSupport";
@@ -406,24 +407,59 @@ export function HtmlRenderTimelineRow({
   );
 }
 
+/** App views the user opened, so a row scrolled out of the virtualized timeline comes back open. */
+const openedMcpAppRows = new Set<string>();
+
 export function McpAppTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "mcp-app" }> }) {
   const ctx = use(TimelineRowCtx);
   const { awaitingUser } = use(TimelineRowActivityCtx);
+  const gt = useGT();
+  const viewMode = useClientSettings((settings) => settings.mcpAppViewMode);
+  const [opened, setOpened] = useState(() => openedMcpAppRows.has(row.id));
+  if (awaitingUser === true && !opened) {
+    openedMcpAppRows.add(row.id);
+    setOpened(true);
+  }
+  const frame = (
+    <McpAppFrame
+      key={row.mcpApp.attachmentId}
+      environmentId={ctx.activeThreadEnvironmentId}
+      threadId={row.sourceThreadId}
+      conversationThreadId={ctx.threadRef?.threadId ?? row.sourceThreadId}
+      itemId={row.itemId}
+      revision={row.revision}
+      app={row.mcpApp}
+      onSendMessage={ctx.onSendAppMessage}
+      awaitingUser={awaitingUser}
+      onFullscreenChange={(fullscreen) => ctx.onAppFullscreenChange(row.id, fullscreen)}
+    />
+  );
+  if (viewMode === "expanded" || awaitingUser === true) {
+    return <div className="min-w-0 px-1">{frame}</div>;
+  }
 
+  const toggle = () => {
+    if (opened) openedMcpAppRows.delete(row.id);
+    else openedMcpAppRows.add(row.id);
+    setOpened(!opened);
+  };
   return (
     <div className="min-w-0 px-1">
-      <McpAppFrame
-        key={row.mcpApp.attachmentId}
-        environmentId={ctx.activeThreadEnvironmentId}
-        threadId={row.sourceThreadId}
-        conversationThreadId={ctx.threadRef?.threadId ?? row.sourceThreadId}
-        itemId={row.itemId}
-        revision={row.revision}
-        app={row.mcpApp}
-        onSendMessage={ctx.onSendAppMessage}
-        awaitingUser={awaitingUser}
-        onFullscreenChange={(fullscreen) => ctx.onAppFullscreenChange(row.id, fullscreen)}
-      />
+      <button
+        type="button"
+        aria-expanded={opened}
+        onClick={toggle}
+        className="flex w-full min-w-0 items-center gap-1.5 rounded-md py-1 text-start text-muted-foreground text-xs hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+      >
+        <ChevronRightIcon
+          className={cn("size-3.5 shrink-0 transition-transform", opened && "rotate-90")}
+          aria-hidden
+        />
+        <span className="shrink-0 font-medium text-foreground">{row.mcpApp.server}</span>
+        <span className="truncate">{row.title ?? row.mcpApp.tool}</span>
+        <span className="sr-only">{opened ? gt`Hide app view` : gt`Show app view`}</span>
+      </button>
+      {opened ? frame : null}
     </div>
   );
 }

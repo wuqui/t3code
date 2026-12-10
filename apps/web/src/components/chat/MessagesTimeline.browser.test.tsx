@@ -46,9 +46,10 @@ import {
   deriveTimelineEntriesFromVisibleTurnItems,
 } from "../../session-logic";
 import { ViewedImagesTimelineRow } from "./TimelineWorkEntryRow";
+import { McpAppTimelineRow } from "./TimelineAssistantRows";
 import { thoughtPreviewMarkdown } from "./TimelineWorkEntryRow.logic";
 import { wordsHast } from "~/markdown/wordsHast";
-import { TimelineRowCtx } from "./timelineRowContext";
+import { TimelineRowActivityCtx, TimelineRowCtx } from "./timelineRowContext";
 import { collectThreadFindRanges } from "./threadFindHighlights";
 import { __setClientSettingsForTests } from "../../hooks/useSettings";
 import { rememberTimelinePosition } from "./timelineScrollAnchoring";
@@ -59,6 +60,9 @@ const environmentQuery = vi.hoisted(() => ({
   data: null as unknown,
   titles: null as Atom.Atom<AsyncResult.AsyncResult<Record<ThreadId, string>, never>> | null,
   titleEnvironments: [] as EnvironmentId[],
+}));
+vi.mock(import("./McpAppFrame"), () => ({
+  McpAppFrame: () => <div data-testid="mcp-app-frame" />,
 }));
 vi.mock(import("~/state/orchestration"), async (original) => {
   const actual = await original();
@@ -1719,6 +1723,46 @@ describe("MessagesTimeline attachments", () => {
     await vi.waitFor(() =>
       expect(dialog.element().textContent).toContain("-const retries = 1;\n+const retries = 3;"),
     );
+  });
+
+  const mcpAppRow = (id: string, awaitingUser: boolean) => (
+    <TimelineRowCtx value={{ activeThreadEnvironmentId: ENVIRONMENT_ID, threadRef: null } as never}>
+      <TimelineRowActivityCtx value={{ awaitingUser } as never}>
+        <McpAppTimelineRow
+          row={{
+            kind: "mcp-app",
+            id,
+            createdAt: CREATED_AT,
+            sourceThreadId: ThreadId.make("thread-1"),
+            itemId: TurnItemId.make("item"),
+            revision: "1",
+            title: "Read email",
+            mcpApp: {
+              attachmentId: "attachment",
+              server: "mail",
+              tool: "read_email",
+              resourceUri: "ui://mail/email-view",
+            },
+          }}
+        />
+      </TimelineRowActivityCtx>
+    </TimelineRowCtx>
+  );
+
+  it("loads a collapsed app view only once it is opened", async () => {
+    await using screen = await renderElement(mcpAppRow("mcp-app:collapsed", false));
+    const disclosure = screen.getByRole("button", { name: /mail\s*Read email/ });
+    await expect.element(disclosure).toHaveAttribute("aria-expanded", "false");
+    expect(screen.container.querySelector('[data-testid="mcp-app-frame"]')).toBeNull();
+    await disclosure.click();
+    await expect.element(screen.getByTestId("mcp-app-frame")).toBeInTheDocument();
+    await expect.element(disclosure).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("shows an app waiting for the user without a click", async () => {
+    await using screen = await renderElement(mcpAppRow("mcp-app:waiting", true));
+    await expect.element(screen.getByTestId("mcp-app-frame")).toBeInTheDocument();
+    expect(screen.container.querySelector("button[aria-expanded]")).toBeNull();
   });
 });
 

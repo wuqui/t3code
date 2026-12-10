@@ -141,6 +141,7 @@ export type TimelineEntry = (
       readonly itemId: TurnItemId;
       readonly revision: string;
       readonly mcpApp: McpAppReference;
+      readonly title: string | null;
     }
   | {
       readonly id: string;
@@ -792,6 +793,7 @@ export function deriveTimelineEntriesFromVisibleTurnItems(
         itemId: row.sourceItemId,
         revision: turnItemDetailRevision(item),
         mcpApp,
+        title: item.title?.trim() || null,
         ...attemptMetadata,
       });
     }

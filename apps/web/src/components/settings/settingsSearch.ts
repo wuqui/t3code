@@ -451,6 +451,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("latex tex katex equations formulas markdown")],
   },
   {
+    id: "mcp-app-views",
+    title: msg("App views in conversations"),
+    to: "/settings/appearance",
+    searchTerms: [msg("mcp apps widgets cards collapse expand email tasks inline")],
+  },
+  {
     id: "panel-animations",
     title: msg("Panel animations"),
     to: "/settings/appearance",

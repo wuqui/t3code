@@ -7,6 +7,7 @@ import {
   type ChatWidth,
   type HtmlPreviewWidth,
   type EffortDisplay,
+  type McpAppViewMode,
   type EnvironmentIdentificationMode,
   MAX_APPEARANCE_CONTRAST,
   MAX_GLASS_OPACITY,
@@ -86,6 +87,11 @@ const HTML_PREVIEW_WIDTH_LABELS: Record<HtmlPreviewWidth, string | Msg> = {
   chat: msg({ context: "HTML preview width" })`Match chat`,
   wide: CHAT_WIDTH_LABELS.wide,
   full: CHAT_WIDTH_LABELS.full,
+};
+
+const MCP_APP_VIEW_MODE_LABELS: Record<McpAppViewMode, string | Msg> = {
+  collapsed: msg({ context: "app views start closed" })`Collapsed`,
+  expanded: msg({ context: "app views start open" })`Expanded`,
 };
 
 const EFFORT_DISPLAY_LABELS: Record<EffortDisplay, string | Msg> = {
@@ -400,6 +406,43 @@ export function AppearanceSettingsPanel() {
               }
               aria-label={gt`Render math`}
             />
+          }
+        />
+        <SettingsRow
+          {...searchableSetting("mcp-app-views")}
+          description={gt`Whether views that MCP apps add to a conversation, such as email or task cards, start collapsed. An app waiting for your input always shows.`}
+          resetAction={
+            settings.mcpAppViewMode !== DEFAULT_UNIFIED_SETTINGS.mcpAppViewMode ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset app views to default`}
+                onClick={() =>
+                  updateSettings({ mcpAppViewMode: DEFAULT_UNIFIED_SETTINGS.mcpAppViewMode })
+                }
+              />
+            ) : null
+          }
+          control={
+            <div className="w-full sm:w-40">
+              <Select
+                value={settings.mcpAppViewMode}
+                onValueChange={(value) => {
+                  if (value === "collapsed" || value === "expanded")
+                    updateSettings({ mcpAppViewMode: value });
+                }}
+              >
+                <SelectTrigger
+                  size="sm"
+                  className="w-full min-w-0"
+                  aria-label={gt`App views in conversations`}
+                >
+                  <SelectValue>{m(MCP_APP_VIEW_MODE_LABELS[settings.mcpAppViewMode])}</SelectValue>
+                </SelectTrigger>
+                <SelectPopup align="end" alignItemWithTrigger={false}>
+                  <SelectItem value="collapsed">{gt`Collapsed (default)`}</SelectItem>
+                  <SelectItem value="expanded">{m(MCP_APP_VIEW_MODE_LABELS.expanded)}</SelectItem>
+                </SelectPopup>
+              </Select>
+            </div>
           }
         />
         <AdvancedSettings

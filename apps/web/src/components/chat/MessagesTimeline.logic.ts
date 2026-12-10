@@ -730,6 +730,7 @@ type MessagesTimelineRowContent =
       itemId: TurnItemId;
       revision: string;
       mcpApp: McpAppReference;
+      title: string | null;
     };
 
 export interface StableMessagesTimelineRowsState {
@@ -2548,6 +2549,7 @@ export function deriveMessagesTimelineRows(
         itemId: timelineEntry.itemId,
         revision: timelineEntry.revision,
         mcpApp: timelineEntry.mcpApp,
+        title: timelineEntry.title,
       });
       continue;
     }
@@ -3185,6 +3187,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
       return (
         a.createdAt === bm.createdAt &&
         a.revision === bm.revision &&
+        a.title === bm.title &&
         mcpAppReferencesEqual(a.mcpApp, bm.mcpApp)
       );
     }

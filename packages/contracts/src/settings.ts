@@ -373,6 +373,9 @@ export type ChatWidth = typeof ChatWidth.Type;
 export const HtmlPreviewWidth = Schema.Literals(["chat", "wide", "full"]);
 export type HtmlPreviewWidth = typeof HtmlPreviewWidth.Type;
 
+export const McpAppViewMode = Schema.Literals(["collapsed", "expanded"]);
+export type McpAppViewMode = typeof McpAppViewMode.Type;
+
 /** How the composer shows reasoning effort: the level's name, or rising bars. */
 export const EffortDisplay = Schema.Literals(["label", "bars"]);
 export type EffortDisplay = typeof EffortDisplay.Type;
@@ -651,6 +654,10 @@ export const ClientSettingsSchema = Schema.Struct({
   // Opt-in TeX typesetting in rendered Markdown. Off keeps math parsing and
   // KaTeX out of the render path entirely.
   mathRenderingEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  // How MCP app views in the conversation start out; an app waiting for the user always shows.
+  mcpAppViewMode: McpAppViewMode.pipe(
+    Schema.withDecodingDefault(Effect.succeed("collapsed" as const)),
+  ),
 });
 export type ClientSettings = typeof ClientSettingsSchema.Type;
 
@@ -2568,5 +2575,6 @@ export const ClientSettingsPatch = Schema.Struct({
   snapShotAnimations: Schema.optionalKey(Schema.Boolean),
   wordWrap: Schema.optionalKey(Schema.Boolean),
   mathRenderingEnabled: Schema.optionalKey(Schema.Boolean),
+  mcpAppViewMode: Schema.optionalKey(McpAppViewMode),
 });
 export type ClientSettingsPatch = typeof ClientSettingsPatch.Type;
