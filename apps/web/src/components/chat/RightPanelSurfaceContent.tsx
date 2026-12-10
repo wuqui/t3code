@@ -12,7 +12,11 @@ import type {
   ThreadPullRequestLink,
 } from "@t3tools/contracts";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { resolveWorkspaceFilePath } from "@t3tools/shared/path";
+import {
+  owningWorkspaceRoot,
+  resolveWorkspaceFilePath,
+  workspaceRelativeFilePath,
+} from "@t3tools/shared/path";
 import { lazy, Suspense } from "react";
 import { LinkedThreadPane } from "./LinkedThreadPane";
 import SideThreadPane from "./SideThreadPane";
@@ -26,6 +30,7 @@ import {
   type RightPanelSurface,
   useRightPanelStore,
 } from "../../rightPanelStore";
+import { useProjects } from "../../state/entities";
 import {
   PersistentThreadTerminalPanel,
   type PersistentThreadTerminalPanelProps,
@@ -313,67 +318,130 @@ export function RightPanelSurfaceContent(props: {
         </Suspense>
       );
     case "files":
-    case "file": {
-      const files = props.files;
-      const attachment = surface.kind === "file" ? surface.attachment : undefined;
-      const remote =
-        surface.kind === "file" && surface.environmentId !== undefined && surface.root !== undefined
-          ? { environmentId: surface.environmentId, root: surface.root }
-          : null;
-      if (!attachment && !remote && (files.projectName === null || !files.workspaceRoot)) {
-        return null;
-      }
-      const fileEnvironmentId = remote?.environmentId ?? props.environmentId;
-      const cwd = remote?.root ?? files.workspaceRoot ?? "";
+    case "file":
       return (
-        <Suspense fallback={null}>
-          <FilePreviewPanel
-            key={`${fileEnvironmentId}:${attachment ? `attachment:${attachment.id}` : cwd}`}
-            environmentId={fileEnvironmentId}
-            cwd={cwd}
-            projectName={
-              remote
-                ? (remote.root.split(/[\\/]/).findLast(Boolean) ?? remote.root)
-                : (files.projectName ?? "")
-            }
-            projectId={remote ? undefined : files.projectId}
-            threadRef={threadRef}
-            composerDraftTarget={props.composerDraftTarget}
-            foreignThread={Boolean(remote)}
-            keybindings={props.keybindings}
-            availableEditors={remote ? NO_EDITORS : files.availableEditors}
-            openInShortcutEnabled={visible}
-            relativePath={surface.kind === "file" ? surface.relativePath : null}
-            {...(attachment ? { attachment } : {})}
-            revealLine={surface.kind === "file" ? (surface.revealLine ?? null) : null}
-            revealRequestId={surface.kind === "file" ? surface.revealRequestId : 0}
-            onOpenFile={
-              remote
-                ? (path) =>
-                    useRightPanelStore
-                      .getState()
-                      .openFile(
-                        threadRef,
-                        resolveWorkspaceFilePath(path, remote.root),
-                        undefined,
-                        undefined,
-                        remote.environmentId,
-                      )
-                : files.onOpenFile
-            }
-            onAttachFile={files.onAttachFile}
-            onNavigateFolder={(relativePath, folderTrail, keepSource) =>
-              useRightPanelStore
-                .getState()
-                .navigateFolder(threadRef, surface.id, relativePath, folderTrail, keepSource)
-            }
-            folderTrail={surface.folderTrail}
-            onPendingChange={files.onPendingChange}
-            selectedFilePending={surface.kind === "file" && files.pendingSurfaceIds.has(surface.id)}
-            workspaceMutationId={props.workspaceMutationId}
-          />
-        </Suspense>
+        <RightPanelFileSurface
+          surface={surface}
+          threadRef={threadRef}
+          environmentId={props.environmentId}
+          visible={visible}
+          composerDraftTarget={props.composerDraftTarget}
+          keybindings={props.keybindings}
+          workspaceMutationId={props.workspaceMutationId}
+          files={props.files}
+        />
       );
-    }
   }
+}
+
+function RightPanelFileSurface(props: {
+  readonly surface: Extract<RightPanelSurface, { kind: "files" | "file" }>;
+  readonly threadRef: ScopedThreadRef;
+  readonly environmentId: EnvironmentId;
+  readonly visible: boolean;
+  readonly composerDraftTarget: ScopedThreadRef | DraftId;
+  readonly keybindings: ResolvedKeybindingsConfig;
+  readonly workspaceMutationId: string | null;
+  readonly files: RightPanelFileProps;
+}) {
+  const { surface, threadRef, files } = props;
+  const projects = useProjects();
+  const attachment = surface.kind === "file" ? surface.attachment : undefined;
+  const remote =
+    surface.kind === "file" && surface.environmentId !== undefined && surface.root !== undefined
+      ? { environmentId: surface.environmentId, root: surface.root }
+      : null;
+  const fileEnvironmentId = remote?.environmentId ?? props.environmentId;
+  const environmentProjects = projects.filter(
+    (project) => project.environmentId === fileEnvironmentId,
+  );
+  const ownWorkspaceRoot = remote ? undefined : files.workspaceRoot;
+  // An absolute link opens inside the project holding it, so it can be edited like that project's files.
+  const owner =
+    surface.kind === "file" && !attachment
+      ? owningWorkspaceRoot(surface.relativePath, [
+          ...environmentProjects.map((project) => project.workspaceRoot),
+          ...(ownWorkspaceRoot ? [ownWorkspaceRoot] : []),
+        ])
+      : null;
+  const ownerProject =
+    owner === null || owner.root === ownWorkspaceRoot
+      ? null
+      : (environmentProjects.find((project) => project.workspaceRoot === owner.root) ?? null);
+  if (
+    !attachment &&
+    !remote &&
+    !ownerProject &&
+    (files.projectName === null || !files.workspaceRoot)
+  ) {
+    return null;
+  }
+  const cwd = owner?.root ?? remote?.root ?? files.workspaceRoot ?? "";
+  // Paths the panel reports are relative to `cwd`; the surface and the thread know the absolute one.
+  const absolute = (path: string) => (path === "" ? cwd : resolveWorkspaceFilePath(path, cwd));
+  const panelFolderTrail =
+    ownerProject && surface.folderTrail !== undefined
+      ? (workspaceRelativeFilePath(surface.folderTrail, cwd) ?? surface.folderTrail).replace(
+          /^\.$/,
+          "",
+        )
+      : surface.folderTrail;
+  return (
+    <Suspense fallback={null}>
+      <FilePreviewPanel
+        key={`${fileEnvironmentId}:${attachment ? `attachment:${attachment.id}` : cwd}`}
+        environmentId={fileEnvironmentId}
+        cwd={cwd}
+        projectName={
+          ownerProject
+            ? ownerProject.title
+            : remote
+              ? (remote.root.split(/[\\/]/).findLast(Boolean) ?? remote.root)
+              : (files.projectName ?? "")
+        }
+        projectId={ownerProject ? ownerProject.id : remote ? undefined : files.projectId}
+        threadRef={threadRef}
+        composerDraftTarget={props.composerDraftTarget}
+        foreignThread={Boolean(remote)}
+        commentsByAbsolutePath={ownerProject !== null}
+        keybindings={props.keybindings}
+        availableEditors={remote ? NO_EDITORS : files.availableEditors}
+        openInShortcutEnabled={props.visible}
+        relativePath={
+          surface.kind === "file" ? (owner?.relativePath ?? surface.relativePath) : null
+        }
+        {...(attachment ? { attachment } : {})}
+        revealLine={surface.kind === "file" ? (surface.revealLine ?? null) : null}
+        revealRequestId={surface.kind === "file" ? surface.revealRequestId : 0}
+        onOpenFile={
+          remote || ownerProject
+            ? (path, tabMode) =>
+                useRightPanelStore
+                  .getState()
+                  .openFile(threadRef, absolute(path), undefined, tabMode, remote?.environmentId)
+            : files.onOpenFile
+        }
+        onAttachFile={files.onAttachFile}
+        onNavigateFolder={(relativePath, folderTrail, keepSource) =>
+          useRightPanelStore
+            .getState()
+            .navigateFolder(
+              threadRef,
+              surface.id,
+              ownerProject ? absolute(relativePath) : relativePath,
+              ownerProject ? absolute(folderTrail) : folderTrail,
+              keepSource,
+            )
+        }
+        folderTrail={panelFolderTrail}
+        onPendingChange={
+          owner
+            ? (path, pending) => files.onPendingChange(absolute(path), pending)
+            : files.onPendingChange
+        }
+        selectedFilePending={surface.kind === "file" && files.pendingSurfaceIds.has(surface.id)}
+        workspaceMutationId={props.workspaceMutationId}
+      />
+    </Suspense>
+  );
 }

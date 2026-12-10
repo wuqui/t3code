@@ -202,6 +202,22 @@ export function workspaceRelativeFilePath(
   return relativePath;
 }
 
+/** The deepest of `roots` holding the absolute `path`, contained as `workspaceRelativeFilePath` decides. */
+export function owningWorkspaceRoot(
+  path: string,
+  roots: ReadonlyArray<string>,
+): { readonly root: string; readonly relativePath: string } | null {
+  if (!isAbsolutePath(path)) return null;
+  let owner: { root: string; relativePath: string; depth: number } | null = null;
+  for (const root of roots) {
+    const relativePath = workspaceRelativeFilePath(path, root);
+    if (relativePath === null) continue;
+    const depth = normalizeProjectPathForDispatch(root).length;
+    if (owner === null || depth > owner.depth) owner = { root, relativePath, depth };
+  }
+  return owner === null ? null : { root: owner.root, relativePath: owner.relativePath };
+}
+
 export function isAbsolutePath(value: string): boolean {
   return value.startsWith("/") || isWindowsAbsolutePath(value);
 }

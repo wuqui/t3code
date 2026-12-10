@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
   workspaceRelativeFilePath,
+  owningWorkspaceRoot,
   newProjectFolderName,
   resolvePastedPath,
   resolveWorkspaceFilePath,
@@ -74,5 +75,23 @@ describe("workspaceRelativeFilePath", () => {
     ["\\\\SERVER\\Share\\Repo\\src\\main.ts", "\\\\server\\share\\repo", "src/main.ts"],
   ])("relates %s to %s", (path, workspaceRoot, relativePath) => {
     expect(workspaceRelativeFilePath(path, workspaceRoot)).toBe(relativePath);
+  });
+});
+
+describe("owningWorkspaceRoot", () => {
+  const roots = ["/home/me/qpm", "/home/me/privat/insurance", "/home/me/privat", "C:\\Work\\app"];
+  it.each([
+    ["/home/me/privat/insurance/notes/x.md", "/home/me/privat/insurance", "notes/x.md"],
+    ["/home/me/privat/other.md", "/home/me/privat", "other.md"],
+    ["/home/me/privat/insurance", "/home/me/privat/insurance", "."],
+    ["/home/me/qpm-archive/x.md", null, null],
+    ["/home/me/qpm/../privat/x.md", null, null],
+    ["/home/me/elsewhere/x.md", null, null],
+    ["c:/work/APP/src/a.ts", "C:\\Work\\app", "src/a.ts"],
+    ["notes/x.md", null, null],
+  ])("finds the project holding %s", (path, root, relativePath) => {
+    const owner = owningWorkspaceRoot(path, roots);
+    expect(owner?.root ?? null).toBe(root);
+    expect(owner?.relativePath ?? null).toBe(relativePath);
   });
 });

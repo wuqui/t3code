@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import { markdownTaskMarkerOffset } from "./markdownTaskList.ts";
-import { setMarkdownTaskChecked } from "./markdownTaskEdits.ts";
+import { rebaseMarkdownTaskChecked, setMarkdownTaskChecked } from "./markdownTaskEdits.ts";
 
 describe("setMarkdownTaskChecked", () => {
   const markdown = "- [ ] First\n- [x] Second\n";
@@ -15,6 +15,18 @@ describe("setMarkdownTaskChecked", () => {
   it("leaves the document unchanged for a stale or invalid marker offset", () => {
     expect(setMarkdownTaskChecked(markdown, 0, true)).toBe(markdown);
     expect(setMarkdownTaskChecked(markdown, 200, true)).toBe(markdown);
+  });
+
+  it("applies a tap to the file as it is now only while the task's line is unchanged", () => {
+    const appended = `${markdown}- [ ] Added on disk\n`;
+    expect(rebaseMarkdownTaskChecked(markdown, appended, 14, false)).toBe(
+      "- [ ] First\n- [ ] Second\n- [ ] Added on disk\n",
+    );
+    expect(rebaseMarkdownTaskChecked(markdown, "- [x] First\n- [x] Second\n", 2, true)).toBe(
+      "- [x] First\n- [x] Second\n",
+    );
+    expect(rebaseMarkdownTaskChecked(markdown, `- [ ] New\n${markdown}`, 14, false)).toBeNull();
+    expect(rebaseMarkdownTaskChecked(markdown, "- [ ] First!\n- [x] Second\n", 2, true)).toBeNull();
   });
 });
 

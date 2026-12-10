@@ -2190,6 +2190,14 @@ code {
   vertical-align: middle;
 }
 
+/* A fingertip needs a bigger target than the 13px native box. */
+@media (pointer: coarse) {
+  .chat-markdown li.task-list-item input[type="checkbox"]:enabled {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+}
+
 /* Markdown assumes inline images — GitHub comments lay button images out in a row — and the
    Tailwind preflight's block-level img would stack them one per line. */
 .chat-markdown img {
