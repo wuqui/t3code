@@ -9,9 +9,11 @@ const startTurn = vi.fn(async (_input: unknown) => ({
   _tag: "Success" as const,
   value: undefined,
 }));
+// oxlint-disable-next-line t3code/no-mock-soup-in-tests -- fork-only test; replaces the live stores this component reads
 vi.mock("~/state/use-orchestration-command", () => ({
   useOrchestrationCommand: () => startTurn,
 }));
+// oxlint-disable-next-line t3code/no-mock-soup-in-tests -- fork-only test; replaces the live stores this component reads
 vi.mock("~/state/entities", () => ({
   useThreadShell: () => ({
     title: "fnz",
