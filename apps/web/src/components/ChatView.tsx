@@ -4002,7 +4002,12 @@ export default function ChatView(props: ChatViewProps) {
       <div
         className={cn(
           "flex min-h-0 min-w-0 flex-col overflow-x-hidden",
-          rightPanelMaximized ? "w-0 flex-none" : "flex-1",
+          // A maximized panel lays the chat out behind it at full width instead of squeezing it
+          // to nothing, where every row reflows and the reading position is lost. Opacity, not
+          // visibility: WebKit drops a hidden list's scroll position while a turn streams.
+          rightPanelMaximized
+            ? "pointer-events-none absolute inset-y-0 left-0 -z-10 w-full opacity-0 **:[-webkit-app-region:no-drag]!"
+            : "flex-1",
         )}
         data-chat-column-maximized-away={rightPanelMaximized ? "true" : "false"}
         data-chat-column
