@@ -12,17 +12,34 @@ import { Textarea } from "~/components/ui/textarea";
 import { commentImagePasteHandler } from "~/components/chat/commentImageIntake";
 import { useThreadMentionCompletion } from "~/components/chat/ThreadMentionCompletion";
 import { useThreadRouteRef } from "~/hooks/useThreadRouteTarget";
-import {
-  isSelectionRectVisible,
-  observeSelectionActions,
-  resolveSelectionActionPosition,
-  type SelectionActionPoint,
-} from "~/lib/selectionActions";
+import { isSelectionRectVisible, observeSelectionActions } from "~/lib/selectionActions";
 
 export type SelectionCapture<Q> = (
   viewport: HTMLElement,
   selection: Selection | null,
 ) => { quote: Q; range: Range } | null;
+
+type SelectionActionPoint = { x: number; y: number };
+
+/** Below the selection's end, kept inside the viewport element and the window. */
+function selectionEndPosition(
+  bounds: { left: number; top: number; width: number; height: number },
+  selectionRect: { right: number; bottom: number } | null,
+  viewport: { width: number; height: number },
+): SelectionActionPoint {
+  const x = selectionRect?.right ?? bounds.left + bounds.width - 140;
+  const y = selectionRect ? selectionRect.bottom + 4 : bounds.top + 12;
+  return {
+    x: Math.max(
+      8,
+      Math.min(Math.max(bounds.left, x), bounds.left + bounds.width, viewport.width - 8),
+    ),
+    y: Math.max(
+      8,
+      Math.min(Math.max(bounds.top, y), bounds.top + bounds.height, viewport.height - 8),
+    ),
+  };
+}
 
 /**
  * A "Comment" button at `position` that opens a comment form for `quote`. `onComment` returns
@@ -173,7 +190,7 @@ export function SelectionCommentAction<Q extends { readonly text: string }>(prop
     const viewport = props.viewportRef.current;
     if (!viewport) return;
     const clear = () => setSelection(null);
-    const update = (pointer: SelectionActionPoint | null) => {
+    const update = () => {
       const captured = capture(viewport, window.getSelection());
       const bounds = viewport.getBoundingClientRect();
       const rects = captured ? Array.from(captured.range.getClientRects()) : [];
@@ -183,11 +200,9 @@ export function SelectionCommentAction<Q extends { readonly text: string }>(prop
       }
       setSelection((current) => ({
         quote: captured.quote,
-        position: resolveSelectionActionPosition({
-          bounds,
-          selectionRect: rects.at(-1) ?? null,
-          pointer,
-          viewport: { width: window.innerWidth, height: window.innerHeight },
+        position: selectionEndPosition(bounds, rects.at(-1) ?? null, {
+          width: window.innerWidth,
+          height: window.innerHeight,
         }),
         key: (current?.key ?? 0) + 1,
       }));

@@ -8546,7 +8546,8 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                     nativeRequestId: params.toolCall.toolCallId,
                     ...(described === undefined
                       ? {
-                          requestKind: presentation?.requestKind ?? providerRequestKind(parsed.kind),
+                          requestKind:
+                            presentation?.requestKind ?? providerRequestKind(parsed.kind),
                           ...(prompt === undefined ? {} : { prompt }),
                         }
                       : {

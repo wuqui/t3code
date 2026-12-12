@@ -1,4 +1,4 @@
-// @effect-diagnostics globalTimers:off - This isolated Electron preload does not run inside an Effect runtime.
+// oxlint-disable effecttsgo/global-timers -- This isolated Electron preload does not run inside an Effect runtime.
 import { ipcRenderer } from "electron";
 
 import { TEXT_SELECTION_HOST_CHANNEL } from "./GuestProtocol.ts";

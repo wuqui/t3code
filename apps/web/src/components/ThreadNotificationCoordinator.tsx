@@ -228,7 +228,8 @@ export function startThreadNotifications(
         const notification = shown.notification;
         if (
           notification === undefined ||
-          pending.get(threadNotificationTag(environmentId, thread.id))?.notification !== notification
+          pending.get(threadNotificationTag(environmentId, thread.id))?.notification !==
+            notification
         )
           return;
         try {

@@ -1,4 +1,3 @@
-// @effect-diagnostics globalTimers:off - This isolated Electron preload does not run inside an Effect runtime.
 import { ipcRenderer } from "electron";
 import {
   findQuoteInCompactText,

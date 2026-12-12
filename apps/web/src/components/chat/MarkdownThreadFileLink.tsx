@@ -7,6 +7,7 @@ import type { MouseEvent as ReactMouseEvent } from "react";
 
 import { contextMenuSourceOf, openContextMenuFromKeyboard } from "../../contextMenuSource";
 import { readLocalApi } from "../../localApi";
+import { useOwnerWindow } from "../../lib/ownerWindow";
 import { resolveThreadOpenRoute } from "../../lib/sideChatPane";
 import { documentChipKindForFileName } from "../../pierre-icons";
 import { useRightPanelStore } from "../../rightPanelStore";
@@ -30,6 +31,7 @@ export function MarkdownThreadFileLink(props: {
 }) {
   const gt = useGT();
   const navigate = useNavigate();
+  const view = useOwnerWindow();
   const { link, threadRef } = props;
   const sourceRef =
     link.threadId === null ? null : { environmentId: link.environmentId, threadId: link.threadId };
@@ -46,14 +48,16 @@ export function MarkdownThreadFileLink(props: {
 
   const openHere = () => {
     if (!threadRef) return;
-    useRightPanelStore.getState().openFile(threadRef, link.path, undefined, undefined, link.environmentId);
+    useRightPanelStore
+      .getState()
+      .openFile(threadRef, link.path, undefined, undefined, link.environmentId);
   };
   const openInSource = () => {
     if (!sourceRef) return;
     useRightPanelStore.getState().openFile(sourceRef, link.path);
     void navigate({
       to: "/$environmentId/$threadId",
-      params: buildThreadRouteParams(resolveThreadOpenRoute(sourceRef, source)),
+      params: buildThreadRouteParams(resolveThreadOpenRoute(sourceRef, source, view !== window)),
     });
   };
   const open = (here: boolean) => (canOpenInSource && !here ? openInSource() : openHere());

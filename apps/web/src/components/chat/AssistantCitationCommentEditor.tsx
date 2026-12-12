@@ -205,6 +205,7 @@ export function AssistantCitationCommentEditor({
             setConfirmingDiscard(false);
             updateComment(event.currentTarget.value);
           }}
+          onPaste={commentImagePasteHandler(updateComment)}
           onPointerDown={() => flushSync(() => setConfirmingDiscard(false))}
           // Late dictation refocuses the field; keep the question in control so Enter cannot save it.
           onFocus={(event) => {

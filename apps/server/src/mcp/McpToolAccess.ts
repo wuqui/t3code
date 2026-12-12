@@ -392,7 +392,7 @@ const approveOnce = Effect.fn("McpToolAccess.approveOnce")(function* (
   const answer = yield* McpClientInput.askApproval({
     key: "environment-change",
     state: `${tool} ${descriptor?.environmentId ?? ""} ${hashToolInput(params)}`,
-    // @effect-diagnostics-next-line globalJsonInEffect:off - tool parameters decoded from JSON.
+    // oxlint-disable-next-line effecttsgo/global-json-in-effect -- tool parameters decoded from JSON.
     message: `Allow ${tool} on ${where}, this one time?\n\n${JSON.stringify(params, null, 2)}`,
   }).pipe(Effect.timeoutOption(ENVIRONMENT_CHANGE_APPROVAL_TIMEOUT));
   if (Option.isSome(answer) && answer.value === "accepted") return;

@@ -1,5 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - agy's permission requests are answered synchronously,
-// so the rules file is read directly rather than through the FileSystem service.
+// oxlint-disable effecttsgo/node-builtin-import -- agy's permission requests are answered synchronously, so the rules file is read directly rather than through the FileSystem service.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 

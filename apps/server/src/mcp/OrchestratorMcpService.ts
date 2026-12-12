@@ -3193,7 +3193,7 @@ const make = Effect.gen(function* () {
               isFavorite(model),
           });
           const usageLimits =
-            enabledForCaller && provider.enabled
+            enabledForCaller(provider) && provider.enabled
               ? providerUsageLimitsSummary(provider.usageLimits)
               : undefined;
           return {

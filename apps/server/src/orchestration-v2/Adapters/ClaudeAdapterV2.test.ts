@@ -1266,16 +1266,7 @@ describe("ClaudeAdapterV2 Auto-accept edits", () => {
         decision: "decline",
       });
       assert.equal((yield* Fiber.join(decision))?.behavior, "deny");
-    }).pipe(
-      Effect.provide(
-        Layer.mergeAll(
-          IdAllocator.layer,
-          McpProviderSessions.layer,
-          NodeServices.layer,
-          NodeCrypto.layer,
-        ),
-      ),
-    ),
+    }).pipe(Effect.provide(layerAdapterTest)),
   );
 });
 

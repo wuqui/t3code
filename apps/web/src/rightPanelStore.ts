@@ -1370,6 +1370,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
                       relativePath,
                       null,
                       1,
+                      undefined,
                       source.kind === "file" &&
                         source.environmentId !== undefined &&
                         source.root !== undefined
