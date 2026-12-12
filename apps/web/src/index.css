@@ -2265,6 +2265,19 @@ code {
   vertical-align: -0.125em;
 }
 
+/* Emoji and monogram project icons are unselectable, and triple-click line selection stops at an
+   unselectable box. */
+.chat-markdown
+  :has(> [data-slot="context-chip-label"]):not(:has(> [data-slot="context-chip-action"]))
+  > :not([data-slot="context-chip-label"]),
+.chat-markdown
+  :has(> [data-slot="context-chip-label"]):not(:has(> [data-slot="context-chip-action"]))
+  > :not([data-slot="context-chip-label"])
+  * {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 .chat-markdown
   :has(> [data-slot="context-chip-label"]):not(:has(> [data-slot="context-chip-action"]))
   > [data-slot="context-chip-label"] {

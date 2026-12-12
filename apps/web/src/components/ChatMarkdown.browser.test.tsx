@@ -97,10 +97,22 @@ vi.mock(import("../state/filesystem"), async (original) => {
   };
 });
 const threadWorktrees = vi.hoisted(() => new Map<string, string>());
+const threadProjectEmojis = vi.hoisted(() => new Map<string, string>());
 vi.mock(import("../state/entities"), async (original) => {
   const actual = await original();
   return {
     ...actual,
+    useThreadShell: ((ref: { threadId: string } | null) => {
+      const shell = actual.useThreadShell(ref as never);
+      return ref !== null && threadProjectEmojis.has(ref.threadId)
+        ? { projectId: ref.threadId, title: "Finance", lineage: {} }
+        : shell;
+    }) as never,
+    useProject: ((ref: { projectId: string } | null) => {
+      const project = actual.useProject(ref as never);
+      const emoji = ref === null ? undefined : threadProjectEmojis.get(ref.projectId);
+      return emoji === undefined ? project : { projectIcon: { kind: "emoji", emoji } };
+    }) as never,
     readThreadShell: ((ref: { threadId: string }) => {
       const worktreePath = threadWorktrees.get(ref.threadId);
       return worktreePath === undefined ? actual.readThreadShell(ref as never) : { worktreePath };
@@ -468,6 +480,7 @@ function setup() {
   nativeFileDrag.enabled = false;
   renderDiagram.mockReset();
   threadWorktrees.clear();
+  threadProjectEmojis.clear();
   workspaceSearch.mockReset().mockResolvedValue(AsyncResult.success({ entries: [] }));
   filesystemMetadata.mockReset().mockResolvedValue(AsyncResult.success({ entries: [null] }));
 }
@@ -839,6 +852,43 @@ describe("ChatMarkdown inline code selection", () => {
       );
     }
     expect(selections).toEqual(lines);
+  });
+
+  it("selects the whole line on triple-click beside a thread chip with an emoji project icon", async () => {
+    setup();
+    threadProjectEmojis.set("finance-thread", "💰");
+    await using screen = await renderText(
+      "Yes, the [Finance](t3-thread://v2/environment/finance-thread) thread is in charge now.",
+      {
+        threadRef: {
+          environmentId: EnvironmentId.make("environment"),
+          threadId: ThreadId.make("thread"),
+        },
+      },
+    );
+    const paragraph = screen.container.querySelector("p")!;
+    await vi.waitFor(() => expect(paragraph.textContent).toContain("💰"));
+    const line = paragraph.textContent?.trim();
+    const selections = [];
+    for (const word of ["Yes", "thread"]) {
+      const text = [...paragraph.childNodes].find(
+        (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.includes(word),
+      )!;
+      const range = document.createRange();
+      range.setStart(text, text.textContent!.indexOf(word));
+      range.setEnd(text, text.textContent!.indexOf(word) + word.length);
+      const wordBox = range.getBoundingClientRect();
+      const paragraphBox = paragraph.getBoundingClientRect();
+      window.getSelection()?.removeAllRanges();
+      await userEvent.tripleClick(paragraph, {
+        position: {
+          x: wordBox.left - paragraphBox.left + wordBox.width / 2,
+          y: wordBox.top - paragraphBox.top + wordBox.height / 2,
+        },
+      });
+      selections.push(window.getSelection()?.toString().trim());
+    }
+    expect(selections).toEqual([line, line]);
   });
 
   it("opens another machine's file in the thread that made it, or here on Option-click", async () => {
