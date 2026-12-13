@@ -32,6 +32,22 @@ lines.on("line", (line) => {
     return;
   }
   if (message.request?.subtype === "get_usage") {
+    if (process.env.T3_CLAUDE_USAGE_LOG)
+      NodeFS.appendFileSync(process.env.T3_CLAUDE_USAGE_LOG, "usage\n");
+    if (process.env.T3_CLAUDE_USAGE_REFUSED) {
+      // Claude Code's answer when Anthropic refuses the usage read, as with a 429.
+      process.stdout.write(
+        JSON.stringify({
+          type: "control_response",
+          response: {
+            subtype: "success",
+            request_id: message.request_id,
+            response: { session: {}, rate_limits_available: true, rate_limits: null },
+          },
+        }) + "\n",
+      );
+      return;
+    }
     const marker = process.env.T3_CLAUDE_RESET_MARKER;
     const usageFailsUntil = process.env.T3_CLAUDE_USAGE_FAILS_UNTIL;
     if (

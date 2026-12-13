@@ -80,7 +80,7 @@ export const hydrateCachedProvider = (input: {
 
   const { message: _fallbackMessage, ...fallbackWithoutMessage } = input.fallbackProvider;
   const models = mergeProviderModels(input.fallbackProvider.models, input.cachedProvider.models);
-  const hydratedProvider: ServerProvider = {
+  let hydratedProvider: ServerProvider = {
     ...fallbackWithoutMessage,
     models: input.fallbackProvider.auth.subscriptionSharing
       ? models.map((model) =>
@@ -98,6 +98,11 @@ export const hydrateCachedProvider = (input: {
     // so analytics does not trust its model names. The first probe replaces it.
     modelsIncomplete: true,
   };
+  // The last read limits show until the first check, which keeps them as stale if its read fails.
+  const cachedLimits = input.cachedProvider.usageLimits;
+  if (!hydratedProvider.usageLimits && cachedLimits && !cachedLimits.unavailable) {
+    hydratedProvider = { ...hydratedProvider, usageLimits: cachedLimits };
+  }
 
   return input.cachedProvider.message
     ? { ...hydratedProvider, message: input.cachedProvider.message }

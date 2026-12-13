@@ -23,7 +23,6 @@ import {
   resolveNewThreadModelSelection,
   unshownFailedHubAccounts,
 } from "./usageLimits.ts";
-import { collectLimitNotices } from "./usageLimitsCopy.ts";
 
 const now = Date.parse("2026-09-03T12:00:00.000Z");
 
@@ -266,14 +265,14 @@ describe("pools", () => {
   const laptop = { entry: { target: { label: "Laptop" } } };
 
   const separate = [
-    [49, 49],
     [50, 50],
+    [49, 49],
   ];
   it.each([
     [
       "one reported account",
       [{ email: "quota@example.com" }, { email: "QUOTA@example.com" }],
-      [[99], [100]],
+      [[100], [99]],
       false,
     ],
     [
@@ -286,7 +285,7 @@ describe("pools", () => {
     [
       "one shared account name",
       [{ sharedAccount: "Google" }, { sharedAccount: " google" }],
-      [[99], [100]],
+      [[100], [99]],
       false,
     ],
     [
@@ -298,7 +297,7 @@ describe("pools", () => {
     [
       "a shared name beside a reported account",
       [{ email: "quota@example.com", sharedAccount: "Google" }, { sharedAccount: "Google" }],
-      [[99], [100]],
+      [[100], [99]],
       false,
     ],
     [
@@ -352,6 +351,33 @@ describe("pools", () => {
     expect(
       collectLimitNotices(presentations).some((notice) => notice.includes("different accounts")),
     ).toBe(conflict);
+  });
+
+  it("keeps showing stale limits and says since when", () => {
+    const stale = provider({
+      driver: claude,
+      instanceId: ProviderInstanceId.make("claudeAgent"),
+      displayName: "Claude",
+      usageLimits: {
+        checkedAt,
+        staleSince: "2026-09-03T11:30:00.000Z",
+        windows: [{ ...weekly, usedPercent: 80 }],
+      },
+    });
+    const presentations = new Map([
+      [EnvironmentId.make("env"), { ...laptop, serverConfig: { providers: [stale] } }],
+    ]);
+
+    expect(collectLimitPools(collectLimitAccounts(presentations), now)[0]?.windows).toHaveLength(1);
+    const time = new Intl.DateTimeFormat(undefined, {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(Date.parse(checkedAt));
+    expect(collectLimitNotices(presentations)).toEqual([
+      `Claude: Out of date, as of ${time}. The latest read failed.`,
+    ]);
   });
 
   it("merges one account reported natively on two environments and by a hub into one entry", () => {

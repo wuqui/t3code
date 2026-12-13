@@ -850,12 +850,13 @@ describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
   );
 
   const makeClaudeCacheFixture = Effect.fnUntraced(function* (
-    state: "signed-out" | "usage-failed",
+    state: "signed-out" | "usage-failed" | "usage-refused",
   ) {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const fixtures = yield* makeTildeProviderFixtures();
     const recovered = path.join(fixtures.claudeHomePath, "recovered");
+    const usageLog = path.join(fixtures.claudeHomePath, "usage.log");
     const instanceId = ProviderInstanceId.make("claude_cache");
     const { registry } = yield* makeProviderInstanceRegistry({
       drivers: [ClaudeDriver],
@@ -864,12 +865,17 @@ describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
           driver: ProviderDriverKind.make("claudeAgent"),
           enabled: true,
           environment: [
-            {
-              name:
-                state === "signed-out" ? "T3_CLAUDE_LOGIN_MARKER" : "T3_CLAUDE_USAGE_FAILS_UNTIL",
-              value: recovered,
-              sensitive: false,
-            },
+            { name: "T3_CLAUDE_USAGE_LOG", value: usageLog, sensitive: false },
+            state === "usage-refused"
+              ? { name: "T3_CLAUDE_USAGE_REFUSED", value: "1", sensitive: false }
+              : {
+                  name:
+                    state === "signed-out"
+                      ? "T3_CLAUDE_LOGIN_MARKER"
+                      : "T3_CLAUDE_USAGE_FAILS_UNTIL",
+                  value: recovered,
+                  sensitive: false,
+                },
           ],
           config: makeClaudeConfig({
             enabled: true,
@@ -883,9 +889,26 @@ describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
     expect(instance).toBeDefined();
     return {
       refresh: instance!.snapshot.refresh,
+      refreshUsage: instance!.snapshot.refreshUsage!(),
       recover: fs.writeFileString(recovered, ""),
+      usageReads: fs
+        .readFileString(usageLog)
+        .pipe(Effect.map((log) => log.split("\n").filter(Boolean).length)),
     };
   });
+
+  it.effect.skipIf(windowsHost)("does not read Claude usage again right after a refused read", () =>
+    Effect.gen(function* () {
+      const fixture = yield* makeClaudeCacheFixture("usage-refused");
+      const before = yield* fixture.refresh;
+      expect(before.usageLimits?.unavailable?.reason).toBe("probeFailed");
+      const reads = yield* fixture.usageReads;
+      expect(reads).toBeGreaterThan(0);
+
+      yield* fixture.refreshUsage;
+      expect(yield* fixture.usageReads).toBe(reads);
+    }).pipe(Effect.provide(layerTest)),
+  );
 
   for (const state of ["signed-out", "usage-failed"] as const) {
     it.effect.skipIf(windowsHost)(

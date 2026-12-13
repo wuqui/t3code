@@ -993,6 +993,8 @@ const DEFAULT_LIMIT_NOTICE_COPY = {
   unreadProviders: (source: string, providers: string) =>
     `${source}: No Codex, Claude, or Grok accounts. Skipped ${providers}.`,
   noAccountsReported: (source: string) => `${source}: No accounts reported.`,
+  outOfDate: (subject: string, time: string) =>
+    `${subject}: Out of date, as of ${time}. The latest read failed.`,
   sharedAccountConflict: (provider: string, name: string) =>
     `${provider}: Instances named “${name}” are signed in to different accounts, so their limits stay separate.`,
 };
@@ -1042,6 +1044,15 @@ export function collectLimitNotices(
       const notice = limits ? limitsNotice(limits, copy) : null;
       const name = provider.displayName?.trim() || String(provider.driver);
       if (notice) notices.add(`${label(environmentLabel, name)}: ${notice}`);
+      if (limits?.staleSince) {
+        const time = new Intl.DateTimeFormat(undefined, {
+          month: "short",
+          day: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+        }).format(Date.parse(limits.checkedAt));
+        notices.add(copy.outOfDate(label(environmentLabel, name), time));
+      }
     }
     for (const source of presentation.serverConfig?.usageLimitSources ?? []) {
       if (source.error) {

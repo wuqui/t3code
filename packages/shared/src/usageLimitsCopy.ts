@@ -66,6 +66,8 @@ const limitNoticeCopy = (resolve: M) => ({
   unreadProviders: (source: string, providers: string) =>
     resolve(msg`${{ source }}: No Codex, Claude, or Grok accounts. Skipped ${{ providers }}.`),
   noAccountsReported: (source: string) => resolve(msg`${{ source }}: No accounts reported.`),
+  outOfDate: (subject: string, time: string) =>
+    resolve(msg`${{ subject }}: Out of date, as of ${{ time }}. The latest read failed.`),
   sharedAccountConflict: (provider: string, name: string) =>
     resolve(
       msg`${{ provider }}: Instances named “${{ name }}” are signed in to different accounts, so their limits stay separate.`,

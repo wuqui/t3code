@@ -181,7 +181,13 @@ export function resolveUsageLimitsAfterProbe(input: {
     (published.unavailable.reason !== "probeFailed" || previous === undefined)
   )
     return probed;
-  if (probed?.unavailable?.reason === "probeFailed") return published;
+  if (probed?.unavailable?.reason === "probeFailed") {
+    if (published.unavailable || published.staleSince) return published;
+    const stale = { ...published, staleSince: probed.checkedAt };
+    const workspace = workspaceUsage.get(published);
+    if (workspace) workspaceUsage.set(stale, workspace);
+    return stale;
+  }
   if (
     probed &&
     !probed.unavailable &&

@@ -13475,5 +13475,6 @@
   "a4f5270a1aed6e97": "Gemeinsames Konto",
   "e18ee4f473671230": "Gib jeder Umgebung, die bei diesem Konto angemeldet ist, denselben Namen, damit „Alle Umgebungen“ seine Limits nur einmal zählt. Ein Konto, das der Agent selbst meldet, hat Vorrang.",
   "ff5b5ded874ab25b": "Nicht geteilt",
-  "d0d465bd05d21358": ["Gemeinsames Konto für ", ["provider"]]
+  "d0d465bd05d21358": ["Gemeinsames Konto für ", ["provider"]],
+  "6c7bc5b560ffc15b": [["subject"], ": Veraltet, Stand ", ["time"], ". Die letzte Abfrage ist fehlgeschlagen."]
 }
