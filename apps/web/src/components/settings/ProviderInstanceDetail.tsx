@@ -17,6 +17,7 @@ import {
   withProviderAccentColor,
   withProviderConfig,
   withProviderDisplayName,
+  withProviderSharedAccount,
   withProviderEnabled,
   withProviderEnvironment,
   missingProviderProgram,
@@ -301,6 +302,7 @@ export function ProviderInstanceDetail({
     onUpdate(withProviderEnvironment(instance, environment));
   const nameSave = useSaveFeedback();
   const usageSave = useSaveFeedback();
+  const sharedAccountSave = useSaveFeedback();
   const accountRows = account({
     signInKey: signInKey && { ...signInKey, onUse: () => setEnteringKey(true) },
     keyRow:
@@ -623,6 +625,32 @@ export function ProviderInstanceDetail({
                   )
                 }
                 aria-label={gt`Show ${{ provider: name }} in Usage`}
+              />
+            }
+          />
+        ) : null}
+        {readsUsage ? (
+          <SettingsRow
+            title={
+              <>
+                <T>Shared account</T>
+                <SaveMark status={sharedAccountSave.status} />
+              </>
+            }
+            description={gt`Use the same name on each environment signed in to this account, so All environments counts its limits once. An account the agent reports itself takes precedence.`}
+            control={
+              <DraftInput
+                id={`provider-instance-${instanceId}-shared-account`}
+                size="sm"
+                className="w-full min-w-0 @min-[32rem]/settings-row:w-56"
+                value={instance.sharedAccount ?? ""}
+                onCommit={(value) =>
+                  sharedAccountSave.track(onUpdate(withProviderSharedAccount(instance, value)))
+                }
+                disabled={readOnly}
+                placeholder={gt`Not shared`}
+                aria-label={gt`Shared account for ${{ provider: name }}`}
+                spellCheck={false}
               />
             }
           />

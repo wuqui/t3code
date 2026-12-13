@@ -13211,5 +13211,10 @@
   "38381dde8eb11b65": [["count"], " approvals waiting"],
   "770ab872c60e54b1": ["Approval waiting: ", ["title"]],
   "87f5d0c61b335f38": "Consulta el uso en ChatGPT con tu cuenta conectada.",
-  "d64ce58b652c5c28": "El archivo cambió y se volvió a cargar. Marca la casilla de nuevo."
+  "d64ce58b652c5c28": "El archivo cambió y se volvió a cargar. Marca la casilla de nuevo.",
+  "948535deb9802269": [["provider"], ": Instances named “", ["name"], "” are signed in to different accounts, so their limits stay separate."],
+  "a4f5270a1aed6e97": "Shared account",
+  "e18ee4f473671230": "Use the same name on each environment signed in to this account, so All environments counts its limits once. An account the agent reports itself takes precedence.",
+  "ff5b5ded874ab25b": "Not shared",
+  "d0d465bd05d21358": ["Shared account for ", ["provider"]]
 }

@@ -291,37 +291,39 @@ describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
       }).pipe(Effect.provide(layerTest)),
   );
 
-  it.effect("keeps the live instance when only displayName changes", () =>
-    Effect.gen(function* () {
-      let closed = 0;
-      const driver: typeof CodexDriver = {
-        ...CodexDriver,
-        create: (input) =>
-          Effect.gen(function* () {
-            const instance = yield* CodexDriver.create(input);
-            yield* Effect.addFinalizer(() => Effect.sync(() => closed++));
-            return instance;
-          }),
-      };
-      const instanceId = ProviderInstanceId.make("account-a");
-      const entry = {
-        driver: CodexDriver.driverKind,
-        enabled: false,
-        displayName: "Account A",
-        config: makeCodexConfig({}),
-      };
-      const { registry, mutator } = yield* makeProviderInstanceRegistry({
-        drivers: [driver],
-        configMap: { [instanceId]: entry },
-      });
-      const instance = yield* registry.getInstance(instanceId);
-      const changes = yield* registry.subscribeChanges;
-      yield* mutator.reconcile({ [instanceId]: { ...entry, displayName: "Renamed" } });
-      expect(closed).toBe(0);
-      expect(yield* registry.getInstance(instanceId)).toBe(instance);
-      yield* PubSub.take(changes);
-      expect(yield* instance!.snapshot.getSnapshot).toMatchObject({ displayName: "Renamed" });
-    }).pipe(Effect.provide(layerTest)),
+  it.effect.each([{ displayName: "Renamed" }, { sharedAccount: "Google" }])(
+    "keeps the live instance when only %o changes",
+    (presentation) =>
+      Effect.gen(function* () {
+        let closed = 0;
+        const driver: typeof CodexDriver = {
+          ...CodexDriver,
+          create: (input) =>
+            Effect.gen(function* () {
+              const instance = yield* CodexDriver.create(input);
+              yield* Effect.addFinalizer(() => Effect.sync(() => closed++));
+              return instance;
+            }),
+        };
+        const instanceId = ProviderInstanceId.make("account-a");
+        const entry = {
+          driver: CodexDriver.driverKind,
+          enabled: false,
+          displayName: "Account A",
+          config: makeCodexConfig({}),
+        };
+        const { registry, mutator } = yield* makeProviderInstanceRegistry({
+          drivers: [driver],
+          configMap: { [instanceId]: entry },
+        });
+        const instance = yield* registry.getInstance(instanceId);
+        const changes = yield* registry.subscribeChanges;
+        yield* mutator.reconcile({ [instanceId]: { ...entry, ...presentation } });
+        expect(closed).toBe(0);
+        expect(yield* registry.getInstance(instanceId)).toBe(instance);
+        yield* PubSub.take(changes);
+        expect(yield* instance!.snapshot.getSnapshot).toMatchObject(presentation);
+      }).pipe(Effect.provide(layerTest)),
   );
 
   it.effect("tells clients which instances can investigate a checkout", () =>

@@ -421,6 +421,16 @@ export function withProviderEnabled(
 /** A leftover `grok` instance always resolves as off, so its switch cannot turn it on. */
 export const isProviderSwitchFixed = (driver: string): boolean => driver === "grok";
 
+/** The user's name for the account behind the instance, shared between environments. */
+export function withProviderSharedAccount(
+  instance: ProviderInstanceConfig,
+  value: string,
+): ProviderInstanceConfig {
+  const trimmed = value.trim();
+  const { sharedAccount: _omit, ...rest } = instance;
+  return trimmed ? { ...rest, sharedAccount: trimmed } : rest;
+}
+
 export function withProviderDisplayName(
   instance: ProviderInstanceConfig,
   value: string,

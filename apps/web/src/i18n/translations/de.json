@@ -13470,5 +13470,10 @@
   "38381dde8eb11b65": [["count"], " approvals waiting"],
   "770ab872c60e54b1": ["Approval waiting: ", ["title"]],
   "87f5d0c61b335f38": "Nutzung in ChatGPT mit deinem verbundenen Konto ansehen.",
-  "d64ce58b652c5c28": "Die Datei wurde geändert und neu geladen. Hake das Kästchen erneut an."
+  "d64ce58b652c5c28": "Die Datei wurde geändert und neu geladen. Hake das Kästchen erneut an.",
+  "948535deb9802269": [["provider"], ": Die Instanzen mit dem Namen „", ["name"], "“ sind bei verschiedenen Konten angemeldet, ihre Limits bleiben deshalb getrennt."],
+  "a4f5270a1aed6e97": "Gemeinsames Konto",
+  "e18ee4f473671230": "Gib jeder Umgebung, die bei diesem Konto angemeldet ist, denselben Namen, damit „Alle Umgebungen“ seine Limits nur einmal zählt. Ein Konto, das der Agent selbst meldet, hat Vorrang.",
+  "ff5b5ded874ab25b": "Nicht geteilt",
+  "d0d465bd05d21358": ["Gemeinsames Konto für ", ["provider"]]
 }
