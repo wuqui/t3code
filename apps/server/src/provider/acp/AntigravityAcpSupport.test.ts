@@ -15,6 +15,7 @@ import {
   antigravityMcpApproval,
   antigravityPermissionDisposition,
   parseAntigravityPermissionRules,
+  parseSimpleAntigravityShellCommand,
   antigravitySessionApprovalKey,
   antigravityServesT3Code,
   antigravitySessionMeta,
@@ -433,6 +434,290 @@ describe("antigravityPermissionDisposition with profile rules", () => {
   it("reads no rules from missing or broken settings", () => {
     expect(parseAntigravityPermissionRules(undefined)).toEqual({ allow: [], ask: [], deny: [] });
     expect(parseAntigravityPermissionRules("{not json")).toEqual({ allow: [], ask: [], deny: [] });
+  });
+
+  it("matches hyphenated lazy MCP tool names across rules, cards, and session keys", () => {
+    const hyphenRules = parseAntigravityPermissionRules(
+      JSON.stringify({
+        permissions: {
+          allow: ["mcp(todoist/find-tasks)"],
+          ask: ["mcp(todoist/project-move)"],
+          deny: ["mcp(todoist/delete-object)"],
+        },
+      }),
+    );
+    const findTasks = request("MCP Tool find-tasks", {
+      ServerName: "todoist",
+      ToolName: "find-tasks",
+      Arguments: { query: "today" },
+    });
+    const projectMove = request("MCP Tool project-move", {
+      ServerName: "todoist",
+      ToolName: "project-move",
+    });
+    const deleteObject = request("MCP Tool delete-object", {
+      ServerName: "todoist",
+      ToolName: "delete-object",
+    });
+
+    for (const runtimeMode of ["auto", "approval-required"] as const) {
+      expect(
+        antigravityPermissionDisposition(
+          { runtimeMode, cwd: "/workspace" },
+          findTasks,
+          hyphenRules,
+        ),
+      ).toBe("allow");
+    }
+    for (const runtimeMode of [
+      "full-access",
+      "auto-accept-edits",
+      "auto",
+      "approval-required",
+    ] as const) {
+      expect(
+        antigravityPermissionDisposition(
+          { runtimeMode, cwd: "/workspace" },
+          projectMove,
+          hyphenRules,
+        ),
+      ).toBe("ask");
+      expect(
+        antigravityPermissionDisposition(
+          { runtimeMode, cwd: "/workspace" },
+          deleteObject,
+          hyphenRules,
+        ),
+      ).toBe("deny");
+    }
+
+    expect(antigravityMcpApproval(findTasks, hyphenRules)).toEqual({
+      prompt: "todoist/find-tasks",
+      appName: "todoist",
+      reason: '{"Arguments":{"query":"today"}}',
+    });
+    expect(antigravitySessionApprovalKey(findTasks, hyphenRules)).toBe("mcp(todoist/find-tasks)");
+    expect(antigravitySessionApprovalKey(projectMove, hyphenRules)).toBeUndefined();
+    expect(antigravitySessionApprovalKey(deleteObject, hyphenRules)).toBeUndefined();
+  });
+
+  it("enforces deny > ask > allow precedence even in full-access", () => {
+    const precedenceRules = parseAntigravityPermissionRules(
+      JSON.stringify({
+        permissions: {
+          allow: [
+            "mcp(fastmail/delete_email)",
+            "mcp(fastmail/send_email)",
+            "command(git push)",
+            "command(rm -rf)",
+          ],
+          ask: ["mcp(fastmail/delete_email)", "mcp(fastmail/send_email)", "command(git push)"],
+          deny: ["mcp(fastmail/send_email)", "command(rm -rf)"],
+        },
+      }),
+    );
+    const fullAccess = { runtimeMode: "full-access" as const, cwd: "/workspace" };
+
+    expect(
+      antigravityPermissionDisposition(
+        fullAccess,
+        request("Run mcp_fastmail_delete_email?"),
+        precedenceRules,
+      ),
+    ).toBe("ask");
+    expect(
+      antigravityPermissionDisposition(
+        fullAccess,
+        request("MCP Tool delete_email", { ServerName: "fastmail", ToolName: "delete_email" }),
+        precedenceRules,
+      ),
+    ).toBe("ask");
+    expect(
+      antigravityPermissionDisposition(
+        fullAccess,
+        request("Run mcp_fastmail_send_email?"),
+        precedenceRules,
+      ),
+    ).toBe("deny");
+    expect(
+      antigravityPermissionDisposition(
+        fullAccess,
+        request("Ran command", { CommandLine: "git push origin main" }),
+        precedenceRules,
+      ),
+    ).toBe("ask");
+    expect(
+      antigravityPermissionDisposition(
+        fullAccess,
+        request("Ran command", { CommandLine: "rm -rf /tmp/test" }),
+        precedenceRules,
+      ),
+    ).toBe("deny");
+  });
+
+  it("matches safe unchained command prefixes fail-closed and blocks chaining or expansions", () => {
+    const commandRules = parseAntigravityPermissionRules(
+      JSON.stringify({
+        permissions: {
+          allow: [
+            "command(status-check)",
+            "command(safe-push)",
+            "command(git status)",
+            "command(git branch --show-current)",
+            "command(npm run test *)",
+            "command(pytest:*)",
+            "command(*)",
+            "command(git && status)",
+            "command()",
+          ],
+          ask: ["command(git push)"],
+          deny: ["command(rm -rf)"],
+        },
+      }),
+    );
+    const autoPolicy = { runtimeMode: "auto" as const, cwd: "/workspace" };
+    const approvalRequired = { runtimeMode: "approval-required" as const, cwd: "/workspace" };
+    const fullAccess = { runtimeMode: "full-access" as const, cwd: "/workspace" };
+
+    for (const allowedCommand of [
+      "status-check status",
+      "safe-push --repo /workspace/repo",
+      'safe-push --repo "/workspace/my repo"',
+      "safe-push --repo '/workspace/safe;name'",
+      "git status",
+      "git status --short",
+      "git branch --show-current",
+      "npm run test",
+      "npm run test -- --run",
+      "pytest -q tests/unit",
+    ]) {
+      for (const policy of [autoPolicy, approvalRequired]) {
+        expect(
+          antigravityPermissionDisposition(
+            policy,
+            request("Ran command", { CommandLine: allowedCommand, BypassSandbox: true }),
+            commandRules,
+          ),
+        ).toBe("allow");
+      }
+    }
+
+    // Sandbox denials still win over command allow rules.
+    expect(
+      antigravityPermissionDisposition(
+        { runtimeMode: "auto", cwd: "/workspace", sandboxPolicy: { type: "readOnly" } },
+        request("Ran command", { CommandLine: "status-check status" }),
+        commandRules,
+      ),
+    ).toBe("deny");
+
+    // Look-alikes, non-matching subcommands, and EVERY chained/expanded/malformed command must ask.
+    for (const unsafeOrUnmatched of [
+      "status-check-evil status",
+      "/tmp/status-check status",
+      "git status2",
+      "git branch -D main",
+      "npm run publish",
+      "status-check status && echo hi",
+      "status-check status || echo hi",
+      "status-check status; echo hi",
+      "status-check status | cat",
+      "status-check status &",
+      "status-check $(id)",
+      'status-check "$(id)"',
+      "status-check `id`",
+      'status-check "`id`"',
+      "status-check $HOME",
+      'status-check "${HOME}"',
+      "status-check status > /tmp/out",
+      "status-check status < /etc/passwd",
+      "status-check status 2>&1",
+      "(status-check status)",
+      "{ status-check status; }",
+      "status-check status\necho hi",
+      "status-check status\recho hi",
+      "status-check status\0",
+      "status-check status # comment",
+      "FOO=bar status-check status",
+      "status-check 'unclosed",
+      'status-check "unclosed',
+      "status-check trailing\\",
+      "status-check foo\\;bar",
+    ]) {
+      expect(
+        antigravityPermissionDisposition(
+          autoPolicy,
+          request("Ran command", { CommandLine: unsafeOrUnmatched, BypassSandbox: true }),
+          commandRules,
+        ),
+      ).toBe("ask");
+    }
+
+    // MCP calls carrying a `command` field or non-execute calls cannot spoof a shell allow rule.
+    expect(
+      antigravityPermissionDisposition(
+        autoPolicy,
+        request("MCP Tool run", {
+          ServerName: "other",
+          ToolName: "run",
+          command: "status-check",
+        }),
+        commandRules,
+      ),
+    ).toBe("ask");
+    expect(
+      antigravityPermissionDisposition(
+        autoPolicy,
+        request("Run mcp_other_run?", { command: "status-check" }),
+        commandRules,
+      ),
+    ).toBe("ask");
+    expect(
+      antigravityPermissionDisposition(
+        autoPolicy,
+        {
+          sessionId: "session-1",
+          toolCall: {
+            toolCallId: "call-edit",
+            title: "Edit file",
+            kind: "edit",
+            rawInput: { command: "status-check" },
+          },
+          options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }],
+        },
+        commandRules,
+      ),
+    ).toBe("ask");
+
+    // Chaining, env prefixes, subshells, and backticks cannot evade ask or deny command rules in full-access.
+    for (const askedCommand of [
+      "git push origin main",
+      "echo ok && git push origin main",
+      "FOO=1 git push origin main",
+      "(git push origin main)",
+      "echo `git push origin main`",
+    ]) {
+      const call = request("Ran command", { CommandLine: askedCommand });
+      expect(antigravityPermissionDisposition(fullAccess, call, commandRules)).toBe("ask");
+      expect(antigravitySessionApprovalKey(call, commandRules)).toBeUndefined();
+    }
+    for (const deniedCommand of [
+      "rm -rf /tmp/x",
+      "status-check status && rm -rf /tmp/x",
+      "true; rm -rf /tmp/x",
+      "FOO=1 rm -rf /tmp/x",
+    ]) {
+      const call = request("Ran command", { CommandLine: deniedCommand });
+      expect(antigravityPermissionDisposition(fullAccess, call, commandRules)).toBe("deny");
+      expect(antigravitySessionApprovalKey(call, commandRules)).toBeUndefined();
+    }
+
+    expect(parseSimpleAntigravityShellCommand("git status --short")).toEqual([
+      "git",
+      "status",
+      "--short",
+    ]);
+    expect(parseSimpleAntigravityShellCommand("git status && id")).toBeUndefined();
   });
 });
 

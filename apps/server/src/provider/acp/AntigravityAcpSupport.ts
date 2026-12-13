@@ -31,6 +31,7 @@ import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRunti
 import {
   acpPermissionDisposition,
   unknownRecord,
+  type AcpPermissionDisposition,
   type AcpRuntimePolicy,
 } from "@t3tools/provider-acp/server/clientPolicy";
 import type {
@@ -233,7 +234,7 @@ const ANTIGRAVITY_T3_MCP_TITLE = /^Run mcp_t3-code_(?<tool>[A-Za-z0-9_]+)\??$/;
 
 // call_mcp_tool is the one call whose rawInput names a server and tool; in every other call
 // rawInput is the tool's own arguments.
-const ANTIGRAVITY_PROXIED_MCP_TITLE = /^MCP Tool (?<tool>[A-Za-z0-9_]+)\??$/;
+const ANTIGRAVITY_PROXIED_MCP_TITLE = /^MCP Tool (?<tool>[A-Za-z0-9_-]+)\??$/;
 
 const isAntigravityT3McpTool = (
   tool: string,
@@ -266,7 +267,10 @@ function isAntigravityT3McpRequest(request: EffectAcpSchema.RequestPermissionReq
   return tool !== undefined && isAntigravityT3McpTool(tool, rawInput);
 }
 
-/** The `permissions` rules in agy's profile settings.json, as `mcp(<server>/<tool>)` strings. */
+/**
+ * The `permissions` rules in agy's profile settings.json, as `mcp(<server>/<tool>)` and
+ * `command(<prefix>)` strings.
+ */
 export interface AntigravityPermissionRules {
   readonly allow: ReadonlyArray<string>;
   readonly ask: ReadonlyArray<string>;
@@ -296,6 +300,264 @@ export function parseAntigravityPermissionRules(
 
 const ANTIGRAVITY_MCP_RULE = /^mcp\((?<server>[^/()]+)\/(?<tool>[^()]+)\)$/;
 const ANTIGRAVITY_MCP_TITLE = /^Run mcp_(?<name>.+?)\??$/;
+const ANTIGRAVITY_COMMAND_RULE = /^command\((?<spec>[^()]+)\)$/;
+const ANTIGRAVITY_COMMAND_PATTERN_TOKEN = /^[A-Za-z0-9._:/@+-]+$/;
+const ANTIGRAVITY_ENV_ASSIGNMENT_TOKEN = /^[A-Za-z_][A-Za-z0-9_]*=/;
+const SHELL_UNQUOTED_UNSAFE_CHARS = new Set([
+  ";",
+  "&",
+  "|",
+  "<",
+  ">",
+  "(",
+  ")",
+  "{",
+  "}",
+  "$",
+  "`",
+  "#",
+]);
+
+function parseAntigravityCommandRule(rule: string): ReadonlyArray<string> | undefined {
+  const rawSpec = ANTIGRAVITY_COMMAND_RULE.exec(rule)?.groups?.spec;
+  if (rawSpec === undefined) return undefined;
+  let spec = rawSpec.trim();
+  if (spec === "") return undefined;
+  if (spec.endsWith(":*")) {
+    spec = spec.slice(0, -2).trim();
+  } else if (/\s+\*$/.test(spec)) {
+    spec = spec.replace(/\s+\*$/, "").trim();
+  }
+  if (spec === "") return undefined;
+  const tokens = spec.split(/\s+/);
+  if (tokens.some((token) => !ANTIGRAVITY_COMMAND_PATTERN_TOKEN.test(token))) {
+    return undefined;
+  }
+  return tokens;
+}
+
+/**
+ * Tokenizes a single unchained shell command, failing closed (`undefined`) on any shell
+ * operator, chaining, redirection, subshell, expansion, control character, env prefix, or
+ * unclosed quote.
+ */
+export function parseSimpleAntigravityShellCommand(
+  command: string,
+): ReadonlyArray<string> | undefined {
+  if (command.trim() === "") return undefined;
+  if (/[\n\r\0]/.test(command)) return undefined;
+  const tokens: Array<string> = [];
+  let current = "";
+  let hasToken = false;
+  let quote: "'" | '"' | null = null;
+  for (let i = 0; i < command.length; i += 1) {
+    const ch = command[i]!;
+    if (quote === "'") {
+      if (ch === "'") {
+        quote = null;
+      } else {
+        current += ch;
+      }
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === "$" || ch === "`") return undefined;
+      if (ch === "\\") {
+        const next = command[i + 1];
+        if (next === undefined || next === "$" || next === "`") return undefined;
+        if (next === '"' || next === "\\") {
+          current += next;
+        } else {
+          current += `\\${next}`;
+        }
+        i += 1;
+        continue;
+      }
+      if (ch === '"') {
+        quote = null;
+      } else {
+        current += ch;
+      }
+      continue;
+    }
+    if (ch === " " || ch === "\t") {
+      if (hasToken) {
+        tokens.push(current);
+        current = "";
+        hasToken = false;
+      }
+      continue;
+    }
+    if (SHELL_UNQUOTED_UNSAFE_CHARS.has(ch)) return undefined;
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      hasToken = true;
+      continue;
+    }
+    if (ch === "\\") {
+      const next = command[i + 1];
+      if (next === undefined || SHELL_UNQUOTED_UNSAFE_CHARS.has(next)) return undefined;
+      current += next;
+      hasToken = true;
+      i += 1;
+      continue;
+    }
+    current += ch;
+    hasToken = true;
+  }
+  if (quote !== null) return undefined;
+  if (hasToken) tokens.push(current);
+  if (tokens.length === 0) return undefined;
+  if (ANTIGRAVITY_ENV_ASSIGNMENT_TOKEN.test(tokens[0]!)) return undefined;
+  return tokens;
+}
+
+/**
+ * Splits a potentially compound shell command into candidate command token lists for fail-safe
+ * `deny`/`ask` rule matching, so chaining (`echo ok && git push`) or env prefixes cannot evade
+ * a deny/ask rule. Never used for `allow`.
+ */
+function candidateShellCommandSegments(command: string): ReadonlyArray<ReadonlyArray<string>> {
+  const segments: Array<Array<string>> = [];
+  let tokens: Array<string> = [];
+  let current = "";
+  let hasToken = false;
+  let quote: "'" | '"' | null = null;
+  const flushToken = () => {
+    if (!hasToken) return;
+    tokens.push(current);
+    current = "";
+    hasToken = false;
+  };
+  const flushSegment = () => {
+    flushToken();
+    if (tokens.length === 0) return;
+    let start = 0;
+    while (
+      start < tokens.length &&
+      (tokens[start] === "!" || ANTIGRAVITY_ENV_ASSIGNMENT_TOKEN.test(tokens[start]!))
+    ) {
+      start += 1;
+    }
+    if (start < tokens.length) {
+      segments.push(tokens.slice(start));
+    }
+    tokens = [];
+  };
+  for (let i = 0; i < command.length; i += 1) {
+    const ch = command[i]!;
+    if (quote === "'") {
+      if (ch === "'") quote = null;
+      else current += ch;
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === "\\") {
+        const next = command[i + 1];
+        if (next !== undefined) {
+          current += next === '"' || next === "\\" ? next : `\\${next}`;
+          i += 1;
+        }
+      } else if (ch === '"') {
+        quote = null;
+      } else {
+        current += ch;
+      }
+      continue;
+    }
+    if (
+      ch === ";" ||
+      ch === "|" ||
+      ch === "&" ||
+      ch === "\n" ||
+      ch === "\r" ||
+      ch === "(" ||
+      ch === ")" ||
+      ch === "{" ||
+      ch === "}" ||
+      ch === "`"
+    ) {
+      flushSegment();
+      continue;
+    }
+    if (ch === " " || ch === "\t") {
+      flushToken();
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      hasToken = true;
+      continue;
+    }
+    if (ch === "\\") {
+      const next = command[i + 1];
+      if (next !== undefined) {
+        current += next;
+        hasToken = true;
+        i += 1;
+      }
+      continue;
+    }
+    current += ch;
+    hasToken = true;
+  }
+  flushSegment();
+  return segments;
+}
+
+function tokenPrefixMatches(tokens: ReadonlyArray<string>, prefix: ReadonlyArray<string>): boolean {
+  if (tokens.length < prefix.length) return false;
+  for (let i = 0; i < prefix.length; i += 1) {
+    if (tokens[i] !== prefix[i]) return false;
+  }
+  return true;
+}
+
+function extractAntigravityShellCommandForRule(
+  request: EffectAcpSchema.RequestPermissionRequest,
+): string | undefined {
+  const kind = request.toolCall.kind;
+  if (kind !== undefined && kind !== "execute") return undefined;
+  const title = request.toolCall.title?.trim() ?? "";
+  const rawInput = unknownRecord(request.toolCall.rawInput);
+  if (ANTIGRAVITY_PROXIED_MCP_TITLE.test(title)) return undefined;
+  if (ANTIGRAVITY_MCP_TITLE.test(title) && typeof rawInput?.CommandLine !== "string") {
+    return undefined;
+  }
+  return extractAntigravityCommand(request.toolCall.rawInput);
+}
+
+function antigravityCommandRuleMatches(
+  rule: string,
+  request: EffectAcpSchema.RequestPermissionRequest,
+  disposition: AcpPermissionDisposition,
+): boolean {
+  const prefix = parseAntigravityCommandRule(rule);
+  if (prefix === undefined) return false;
+  const command = extractAntigravityShellCommandForRule(request);
+  if (command === undefined) return false;
+  const simpleTokens = parseSimpleAntigravityShellCommand(command);
+  if (disposition === "allow") {
+    return simpleTokens !== undefined && tokenPrefixMatches(simpleTokens, prefix);
+  }
+  if (simpleTokens !== undefined) {
+    return tokenPrefixMatches(simpleTokens, prefix);
+  }
+  return candidateShellCommandSegments(command).some((segment) =>
+    tokenPrefixMatches(segment, prefix),
+  );
+}
+
+function antigravityPermissionRuleMatches(
+  rule: string,
+  request: EffectAcpSchema.RequestPermissionRequest,
+  disposition: AcpPermissionDisposition,
+): boolean {
+  return (
+    antigravityMcpRuleMatches(rule, request) ||
+    antigravityCommandRuleMatches(rule, request, disposition)
+  );
+}
 
 function antigravityMcpRuleMatches(
   rule: string,
@@ -584,15 +846,23 @@ export function antigravityApprovalDescription(
 }
 
 /**
- * agy forwards MCP calls to the client even when its own `permissions` rules allow them, so T3
- * answers those rules itself: deny wins over allow.
+ * agy forwards MCP calls and unsandboxed shell commands to the client even when its own
+ * `permissions` rules name them, so T3 answers those rules itself with strict precedence:
+ * deny > ask > allow.
  */
 function antigravityRuleDisposition(
   rules: AntigravityPermissionRules,
   request: EffectAcpSchema.RequestPermissionRequest,
-): "allow" | "deny" | undefined {
-  if (rules.deny.some((rule) => antigravityMcpRuleMatches(rule, request))) return "deny";
-  if (rules.allow.some((rule) => antigravityMcpRuleMatches(rule, request))) return "allow";
+): AcpPermissionDisposition | undefined {
+  if (rules.deny.some((rule) => antigravityPermissionRuleMatches(rule, request, "deny"))) {
+    return "deny";
+  }
+  if (rules.ask.some((rule) => antigravityPermissionRuleMatches(rule, request, "ask"))) {
+    return "ask";
+  }
+  if (rules.allow.some((rule) => antigravityPermissionRuleMatches(rule, request, "allow"))) {
+    return "allow";
+  }
   return undefined;
 }
 
@@ -606,8 +876,12 @@ export function antigravitySessionApprovalKey(
   rules: AntigravityPermissionRules = NO_PERMISSION_RULES,
 ): string | undefined {
   if (isAntigravityUserInputRequest(request)) return undefined;
-  const matches = (rule: string) => antigravityMcpRuleMatches(rule, request);
-  if (rules.deny.some(matches) || rules.ask.some(matches)) return undefined;
+  if (
+    rules.deny.some((rule) => antigravityPermissionRuleMatches(rule, request, "deny")) ||
+    rules.ask.some((rule) => antigravityPermissionRuleMatches(rule, request, "ask"))
+  ) {
+    return undefined;
+  }
   const title = request.toolCall.title?.trim() ?? "";
   const rawInput = unknownRecord(request.toolCall.rawInput);
   const proxiedTool = ANTIGRAVITY_PROXIED_MCP_TITLE.exec(title)?.groups?.tool;
