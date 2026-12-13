@@ -32,6 +32,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
+import { resolveUsageLimitsAfterProbe } from "@t3tools/provider-core/server/usageLimits";
 import * as ModelManifest from "./ModelManifest.ts";
 import { applyProviderCompatibility } from "./providerCompatibility.ts";
 import * as ServerConfig from "../config.ts";
@@ -412,6 +413,24 @@ const retainsReadyCatalog = (
     (previousProvider.modelsRetained === true &&
       previousProvider.checkedAt === nextProvider.checkedAt));
 
+// A failed read keeps the same account's last limits, marked stale, so a restart does not lose them.
+const retainedUsageLimits = (previous: ServerProvider, next: ServerProvider) => {
+  if (next.usageLimits?.unavailable?.reason !== "probeFailed") return undefined;
+  const differs = (a: string | undefined, b: string | undefined) =>
+    a !== undefined && b !== undefined && a !== b;
+  if (
+    differs(previous.auth.email?.toLowerCase(), next.auth.email?.toLowerCase()) ||
+    differs(previous.auth.workspaceId, next.auth.workspaceId)
+  ) {
+    return undefined;
+  }
+  const kept = resolveUsageLimitsAfterProbe({
+    published: previous.usageLimits,
+    probed: next.usageLimits,
+  });
+  return kept === next.usageLimits ? undefined : kept;
+};
+
 export const mergeProviderSnapshot = (
   previousProvider: ServerProvider | undefined,
   nextProvider: ServerProvider,
@@ -420,6 +439,7 @@ export const mergeProviderSnapshot = (
     return nextProvider;
   }
   const savedAccount = carrySavedAntigravityAccount(previousProvider, nextProvider);
+  const usageLimits = retainedUsageLimits(previousProvider, nextProvider);
   const { message: _uncheckedMessage, ...nextWithoutMessage } = nextProvider;
   const models = mergeProviderModels(nextProvider, previousProvider.models, nextProvider.models);
   // Folder catalogs were compared with the old machine catalog, so every folder rescans.
@@ -469,6 +489,7 @@ export const mergeProviderSnapshot = (
           skills: nextProvider.skills.length === 0 ? previousProvider.skills : nextProvider.skills,
         }
       : {}),
+    ...(usageLimits ? { usageLimits } : {}),
   };
 };
 

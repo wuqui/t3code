@@ -57,6 +57,8 @@ export const ServerProviderUsageLimits = Schema.Struct({
       url: TrimmedNonEmptyString,
     }),
   ),
+  /** The latest read failed at this time; `windows` are the last read, from `checkedAt`. */
+  staleSince: Schema.optional(IsoDateTime),
   /** Limits need T3 to read the provider's sign-in, and the user has not allowed usage access yet. */
   needsUsageAccess: Schema.optional(Schema.Literal(true)),
   unavailable: Schema.optional(

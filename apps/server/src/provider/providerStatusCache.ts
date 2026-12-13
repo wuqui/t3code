@@ -76,7 +76,7 @@ export const hydrateCachedProvider = (input: {
   }
 
   const { message: _fallbackMessage, ...fallbackWithoutMessage } = input.fallbackProvider;
-  const hydratedProvider: ServerProvider = {
+  let hydratedProvider: ServerProvider = {
     ...fallbackWithoutMessage,
     models: mergeProviderModels(input.fallbackProvider.models, input.cachedProvider.models),
     installed: input.cachedProvider.installed,
@@ -87,6 +87,11 @@ export const hydrateCachedProvider = (input: {
     slashCommands: input.cachedProvider.slashCommands,
     skills: input.cachedProvider.skills,
   };
+  // The last read limits show until the first check, which keeps them as stale if its read fails.
+  const cachedLimits = input.cachedProvider.usageLimits;
+  if (!hydratedProvider.usageLimits && cachedLimits && !cachedLimits.unavailable) {
+    hydratedProvider = { ...hydratedProvider, usageLimits: cachedLimits };
+  }
 
   return input.cachedProvider.message
     ? { ...hydratedProvider, message: input.cachedProvider.message }

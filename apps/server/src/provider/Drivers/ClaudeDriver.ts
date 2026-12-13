@@ -29,7 +29,12 @@ import {
 } from "../../orchestration-v2/Adapters/ClaudeAdapterV2.ts";
 import { ProviderDriverError } from "../Errors.ts";
 import { claudeUsageReader } from "./claudeUsage.ts";
-import { makeClaudeScopedLimitNames, recordClaudeUsageResponse } from "../claudeUsageLimits.ts";
+import {
+  claudeUsageReadBackoffMillis,
+  claudeUsageReadRefused,
+  makeClaudeScopedLimitNames,
+  recordClaudeUsageResponse,
+} from "../claudeUsageLimits.ts";
 import * as ClaudeResetCredits from "../claudeResetCredits.ts";
 import * as ResetCreditCoordinator from "../resetCreditCoordinator.ts";
 import {
@@ -239,9 +244,43 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
     // account-specific probes never share auth metadata across instances.
     // A transient miss may reuse the last account once, but its usage windows keep their age.
     const lastGoodCapabilities = yield* Ref.make<ClaudeCapabilitiesProbe | undefined>(undefined);
+    // Anthropic rate-limits its usage endpoint; reading again while refused would keep it refused.
+    const usageBackoff = yield* Ref.make({ refusals: 0, until: 0 });
+    const usageReadAllowed = Effect.zipWith(
+      DateTime.now,
+      Ref.get(usageBackoff),
+      (now, { until }) => DateTime.toEpochMillis(now) >= until,
+    );
+    const recordUsageRead = (usage: ClaudeCapabilitiesProbe["usage"]) =>
+      DateTime.now.pipe(
+        Effect.flatMap((now) =>
+          Ref.update(usageBackoff, (backoff) => {
+            // A failed request says nothing about the rate limit, so it neither resets nor extends it.
+            if (usage === undefined) return backoff;
+            if (!claudeUsageReadRefused(usage)) return { refusals: 0, until: 0 };
+            const refusals = backoff.refusals + 1;
+            return {
+              refusals,
+              until: DateTime.toEpochMillis(now) + claudeUsageReadBackoffMillis(refusals),
+            };
+          }),
+        ),
+      );
     const capabilitiesProbeCache = yield* Cache.makeWith(
       () =>
-        probeClaudeCapabilities(effectiveConfig, processEnv, stateDir).pipe(
+        usageReadAllowed.pipe(
+          Effect.flatMap((readUsage) =>
+            probeClaudeCapabilities(
+              effectiveConfig,
+              processEnv,
+              stateDir,
+              readUsage ? true : "withoutUsage",
+            ).pipe(
+              Effect.tap((capabilities) =>
+                readUsage ? recordUsageRead(capabilities.usage) : Effect.void,
+              ),
+            ),
+          ),
           Effect.zipWith(readOrganizationId, (capabilities, workspaceId) => ({
             _tag: "fresh" as const,
             capabilities:
@@ -344,6 +383,9 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       const current = yield* readCurrentSnapshot;
       const version = current?.version ?? undefined;
       const checkedAt = DateTime.formatIso(yield* DateTime.now);
+      if (!(yield* usageReadAllowed)) {
+        return makeUnavailableUsageLimits({ checkedAt, reason: "probeFailed" });
+      }
       const probed = yield* probeClaudeCapabilities(
         effectiveConfig,
         processEnv,
@@ -354,6 +396,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
         return makeUnavailableUsageLimits({ checkedAt, reason: "probeFailed" });
       }
       const capabilities = probed.success;
+      yield* recordUsageRead(capabilities.usage);
       const usesSavedOAuth =
         Boolean(capabilities.subscriptionType) &&
         !capabilities.apiKeySource &&

@@ -118,7 +118,7 @@ export function resolveUsageLimitsAfterProbe(input: {
 }): ServerProviderUsageLimits | undefined {
   const { published, probed } = input;
   if (probed?.unavailable?.reason === "probeFailed" && published && !published.unavailable) {
-    return published;
+    return published.staleSince ? published : { ...published, staleSince: probed.checkedAt };
   }
   if (
     published &&

@@ -91,4 +91,23 @@ it.layer(NodeServices.layer)("providerStatusCache", (it) => {
       },
     );
   });
+
+  it("shows the cached limits until the first check, but not a failed read", () => {
+    const usageLimits = {
+      checkedAt: "2026-04-10T12:00:00.000Z",
+      windows: [{ id: "weekly", kind: "weekly" as const, label: "Weekly", usedPercent: 80 }],
+    };
+    const fallbackProvider = makeProvider(CODEX_DRIVER);
+    const hydrate = (cached: ServerProvider["usageLimits"]) =>
+      hydrateCachedProvider({
+        cachedProvider: makeProvider(CODEX_DRIVER, { usageLimits: cached }),
+        fallbackProvider,
+      }).usageLimits;
+
+    assert.deepStrictEqual(hydrate(usageLimits), usageLimits);
+    assert.strictEqual(
+      hydrate({ ...usageLimits, windows: [], unavailable: { reason: "probeFailed" } }),
+      undefined,
+    );
+  });
 });

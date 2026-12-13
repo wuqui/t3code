@@ -239,3 +239,12 @@ export const recordClaudeUsageResponse = (
   const { limits, names } = claudeUsageResponseToLimits(input);
   return Ref.set(namesRef, names).pipe(Effect.as(limits));
 };
+
+/** Claude Code answers get_usage without limits when Anthropic refused its read, as with a 429. */
+export const claudeUsageReadRefused = (
+  usage: Pick<SDKControlGetUsageResponse, "rate_limits_available" | "rate_limits"> | undefined,
+) => usage !== undefined && usage.rate_limits_available && !usage.rate_limits;
+
+/** Refused reads back off 5, 10, 20, then 30 minutes, so a rate limit can lapse instead of renewing. */
+export const claudeUsageReadBackoffMillis = (refusals: number) =>
+  refusals <= 0 ? 0 : Math.min(5 * 2 ** (refusals - 1), 30) * 60_000;

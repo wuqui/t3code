@@ -306,6 +306,33 @@ describe("pools", () => {
     ).toBe(conflict);
   });
 
+  it("keeps showing stale limits and says since when", () => {
+    const stale = provider({
+      driver: claude,
+      instanceId: ProviderInstanceId.make("claudeAgent"),
+      displayName: "Claude",
+      usageLimits: {
+        checkedAt,
+        staleSince: "2026-09-03T11:30:00.000Z",
+        windows: [{ ...weekly, usedPercent: 80 }],
+      },
+    });
+    const presentations = new Map([
+      [EnvironmentId.make("env"), { ...laptop, serverConfig: { providers: [stale] } }],
+    ]);
+
+    expect(collectLimitPools(collectLimitAccounts(presentations), now)[0]?.windows).toHaveLength(1);
+    const time = new Intl.DateTimeFormat(undefined, {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(Date.parse(checkedAt));
+    expect(collectLimitNotices(presentations)).toEqual([
+      `Claude: Out of date, as of ${time}. The latest read failed.`,
+    ]);
+  });
+
   it("merges one account reported natively on two environments and by a hub into one entry", () => {
     const native = provider({
       driver: claude,

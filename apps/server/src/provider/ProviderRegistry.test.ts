@@ -33,6 +33,7 @@ import {
   ServerProvider,
   type ServerProviderSlashCommand,
   type ServerProviderUpdateState,
+  type ServerProviderUsageLimits,
   type ServerProviderVersionAdvisoryStatus,
   type ServerSettings as ContractServerSettings,
 } from "@t3tools/contracts";
@@ -824,6 +825,46 @@ it.layer(
           // Its folder may define a model the machine catalog just dropped.
           { cwd: "/plain", models: undefined, modelsPending: true },
         ],
+      );
+    });
+
+    it("keeps an account's last limits as stale through a failed read, not another account's", () => {
+      const read = {
+        checkedAt: "2026-03-25T00:00:00.000Z",
+        windows: [{ id: "five_hour", kind: "session", label: "Session", usedPercent: 40 }],
+      } satisfies ServerProviderUsageLimits;
+      const failed = {
+        checkedAt: "2026-03-25T00:05:00.000Z",
+        windows: [],
+        unavailable: { reason: "probeFailed" },
+      } satisfies ServerProviderUsageLimits;
+      const provider = {
+        instanceId: ProviderInstanceId.make("claudeAgent"),
+        driver: ProviderDriverKind.make("claudeAgent"),
+        status: "ready",
+        enabled: true,
+        installed: true,
+        auth: { status: "authenticated", email: "a@example.com" },
+        checkedAt: "2026-03-25T00:00:00.000Z",
+        version: "2.0.0",
+        models: [],
+        slashCommands: [],
+        skills: [],
+      } satisfies ServerProvider;
+
+      const previous = { ...provider, usageLimits: read };
+      assert.deepStrictEqual(
+        ProviderRegistry.mergeProviderSnapshot(previous, { ...provider, usageLimits: failed })
+          .usageLimits,
+        { ...read, staleSince: failed.checkedAt },
+      );
+      assert.deepStrictEqual(
+        ProviderRegistry.mergeProviderSnapshot(previous, {
+          ...provider,
+          auth: { status: "authenticated", email: "b@example.com" },
+          usageLimits: failed,
+        }).usageLimits,
+        failed,
       );
     });
 

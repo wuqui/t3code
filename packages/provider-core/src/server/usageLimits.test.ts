@@ -105,9 +105,18 @@ describe("resolveUsageLimitsAfterProbe", () => {
   });
 
   it("keeps the last good windows through a failed probe but not an unsupported one", () => {
-    const failed = { checkedAt, windows: [], unavailable: { reason: "probeFailed" as const } };
+    const failedAt = "2026-09-03T13:00:00.000Z";
+    const failed = {
+      checkedAt: failedAt,
+      windows: [],
+      unavailable: { reason: "probeFailed" as const },
+    };
     const unsupported = { checkedAt, windows: [], unavailable: { reason: "unsupported" as const } };
-    expect(resolveUsageLimitsAfterProbe({ published, probed: failed })).toBe(published);
+    const stale = resolveUsageLimitsAfterProbe({ published, probed: failed });
+    expect(stale).toEqual({ ...published, staleSince: failedAt });
+    // Later failures keep the first failure's time, and a good read ends the stale state.
+    expect(resolveUsageLimitsAfterProbe({ published: stale, probed: failed })).toBe(stale);
+    expect(resolveUsageLimitsAfterProbe({ published: stale, probed: published })).toBe(published);
     expect(resolveUsageLimitsAfterProbe({ published, probed: unsupported })).toBe(unsupported);
     expect(resolveUsageLimitsAfterProbe({ published: undefined, probed: failed })).toBe(failed);
   });

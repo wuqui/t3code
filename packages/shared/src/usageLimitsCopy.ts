@@ -111,6 +111,19 @@ export function collectLimitNotices(
       const notice = limits ? limitsNotice(limits, resolve) : null;
       const name = provider.displayName?.trim() || String(provider.driver);
       if (notice) notices.add(`${label(environmentLabel, name)}: ${notice}`);
+      if (limits?.staleSince) {
+        const time = new Intl.DateTimeFormat(undefined, {
+          month: "short",
+          day: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+        }).format(Date.parse(limits.checkedAt));
+        notices.add(
+          resolve(
+            msg`${{ subject: label(environmentLabel, name) }}: Out of date, as of ${{ time }}. The latest read failed.`,
+          ),
+        );
+      }
     }
     for (const source of presentation.serverConfig?.usageLimitSources ?? []) {
       if (source.error) {

@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { claudeRateLimitEventToUpdate, claudeUsageResponseToLimits } from "./claudeUsageLimits.ts";
+import {
+  claudeRateLimitEventToUpdate,
+  claudeUsageReadBackoffMillis,
+  claudeUsageReadRefused,
+  claudeUsageResponseToLimits,
+} from "./claudeUsageLimits.ts";
 
 const checkedAt = "2026-07-18T10:00:00.000Z";
 const noNames = { overageIncluded: undefined } as const;
@@ -149,5 +154,19 @@ describe("claudeRateLimitEventToUpdate", () => {
         },
       ],
     });
+  });
+});
+
+describe("claude usage read backoff", () => {
+  it("counts only a read without limits that should have them as refused", () => {
+    expect(claudeUsageReadRefused({ rate_limits_available: true, rate_limits: null })).toBe(true);
+    expect(claudeUsageReadRefused({ rate_limits_available: false, rate_limits: null })).toBe(false);
+    expect(claudeUsageReadRefused(undefined)).toBe(false);
+  });
+
+  it("waits longer after each refused read, up to half an hour", () => {
+    expect(
+      [0, 1, 2, 3, 4, 9].map((refusals) => claudeUsageReadBackoffMillis(refusals) / 60_000),
+    ).toEqual([0, 5, 10, 20, 30, 30]);
   });
 });

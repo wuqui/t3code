@@ -6103,6 +6103,12 @@
     ["name"],
     "“ sind bei verschiedenen Konten angemeldet, ihre Limits bleiben deshalb getrennt."
   ],
+  "6c7bc5b560ffc15b": [
+    ["subject"],
+    ": Veraltet, Stand ",
+    ["time"],
+    ". Die letzte Abfrage ist fehlgeschlagen."
+  ],
   "0c6e1cc420310b66": [
     ["source"],
     ": Keine Codex-, Claude- oder Grok-Konten. Übersprungen: ",
