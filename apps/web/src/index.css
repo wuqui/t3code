@@ -2265,6 +2265,14 @@ code {
   vertical-align: -0.125em;
 }
 
+/* A Lucide project icon wraps its SVG. A block SVG inside that wrapper splits native selection. */
+.chat-markdown
+  :has(> [data-slot="context-chip-label"]):not(:has(> [data-slot="context-chip-action"]))
+  > :not([data-slot="context-chip-label"])
+  svg {
+  display: inline;
+}
+
 /* Emoji and monogram project icons are unselectable, and triple-click line selection stops at an
    unselectable box. */
 .chat-markdown
