@@ -1,4 +1,9 @@
-import { OrchestratorMcpFailure } from "@t3tools/contracts";
+import {
+  type EnvironmentId,
+  OrchestratorMcpFailure,
+  type RunId,
+  type ThreadId,
+} from "@t3tools/contracts";
 import { OrchestratorToolkit } from "./tools.ts";
 import * as Effect from "effect/Effect";
 
@@ -8,6 +13,7 @@ import * as PeerLinks from "../../../peer/PeerLinks.ts";
 import * as RemoteDelegation from "../../../peer/RemoteDelegation.ts";
 import * as ThreadHandoff from "../../../peer/handoff/ThreadHandoff.ts";
 import { readCaller } from "../../threadAccess.ts";
+import * as SendNotice from "../../sendNotice.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as ToolFailures from "../../ToolFailures.ts";
@@ -20,6 +26,36 @@ const groupsHidden = Effect.map(
   (scope) => scope.threadGroups !== true,
 );
 const withoutGroup = <T extends { readonly group?: unknown }>({ group: _, ...thread }: T) => thread;
+
+/**
+ * Starts the detached watch behind `notifyOnCompletion`. A send that became a task already wakes
+ * its sender with the task's completion, so it only reports a stall.
+ */
+const notifySender = Effect.fn("mcp.notifySender")(
+  function* (
+    sent: {
+      readonly threadId: ThreadId;
+      readonly runId: RunId;
+      readonly link?: string | undefined;
+      readonly taskId?: unknown;
+    },
+    environmentId?: EnvironmentId,
+  ) {
+    const { thread } = yield* McpInvocationContext.McpInvocationContext;
+    if (thread === undefined) return;
+    yield* SendNotice.notifyWhenSendEnds(
+      {
+        callerId: thread.threadId,
+        threadId: sent.threadId,
+        runId: sent.runId,
+        link: sent.link,
+        reportEnd: sent.taskId === undefined,
+      },
+      environmentId,
+    );
+  },
+  (effect) => effect.pipe(Effect.ignoreCause({ log: true })),
+);
 
 const UNMATCHED_WAIT_CODES = {
   finished: "task_not_found_finished",
@@ -222,7 +258,10 @@ const handlers = {
         Effect.gen(function* () {
           const scope = yield* McpInvocationContext.McpInvocationContext;
           const service = yield* OrchestratorMcpService.OrchestratorMcpService;
-          return yield* service.sendToThread(scope, input);
+          const sent = yield* service.sendToThread(scope, input);
+          // A linked environment's agent has no thread here, so only a thread here is woken.
+          if (input.notifyOnCompletion === true) yield* notifySender(sent);
+          return sent;
         }),
     ),
     // There the thread's parent is here, so only this side can make a follow-up a task.
@@ -230,7 +269,9 @@ const handlers = {
       Effect.gen(function* () {
         const scope = yield* McpInvocationContext.McpInvocationContext;
         const remote = yield* RemoteDelegation.RemoteDelegation;
-        return yield* remote.followUp(scope, environmentId, input, sent);
+        const followed = yield* remote.followUp(scope, environmentId, input, sent);
+        if (input.notifyOnCompletion === true) yield* notifySender(followed, environmentId);
+        return followed;
       }),
   ),
   t3_thread_wait: McpToolAccess.reads((input) =>

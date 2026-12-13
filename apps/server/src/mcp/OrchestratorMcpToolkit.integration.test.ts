@@ -73,6 +73,7 @@ const localChild = (childThreadId: ThreadId | null): ThreadId => {
 // as JSON text, never as `structuredContent`.
 
 const parentThreadId = ThreadId.make("thread:mcp-orchestrator-parent");
+const targetThreadId = ThreadId.make("thread:mcp-orchestrator-target");
 const projectId = ProjectId.make("project:mcp-orchestrator");
 const codexInstanceId = ProviderInstanceId.make("codex");
 const codexModel = "gpt-5.4";
@@ -102,13 +103,13 @@ const delegatedTaskStatusTranscriptFile = new URL(
 );
 
 const readDelegatedTaskStatusTranscript = Effect.fn("readDelegatedTaskStatusTranscript")(
-  function* (followupResult: string) {
+  function* (followupResult: string, directlySent: boolean) {
     const fs = yield* FileSystem.FileSystem;
     const text = yield* fs.readFileString(NodeURL.fileURLToPath(delegatedTaskStatusTranscriptFile));
     // The recording names the parent, then the child, after the fixture's titles; this test's differ.
     const threadNames = ["MCP replay parent", delegatedPrompt];
     const transcript = yield* decodeProviderReplayNdjson(
-      text
+      (directlySent ? text.replace(',"threadSource":"subagent"', "") : text)
         .replaceAll(queuedFollowupResult, followupResult)
         .replace(
           /"name":"Replay fixture: delegated_task_status"/g,
@@ -210,12 +211,28 @@ const layerUnusedScheduledTaskStub = Layer.succeed(
 
 describe("orchestrator MCP toolkit", () => {
   it.live.each([
-    { label: "distinct", result: queuedFollowupResult, latestSummary: queuedFollowupResult },
-    { label: "long", result: longFollowupResult, latestSummary: longFollowupResult },
-  ])("reports $label child results", ({ result, latestSummary }) =>
+    {
+      label: "distinct child results",
+      result: queuedFollowupResult,
+      latestSummary: queuedFollowupResult,
+    },
+    { label: "long child results", result: longFollowupResult, latestSummary: longFollowupResult },
+    {
+      label: "an opted-in send's completion",
+      result: queuedFollowupResult,
+      latestSummary: queuedFollowupResult,
+      notify: true,
+    },
+    {
+      label: "a silent send when opted out",
+      result: queuedFollowupResult,
+      latestSummary: queuedFollowupResult,
+      notify: false,
+    },
+  ])("handles $label", ({ result, latestSummary, notify }) =>
     Effect.gen(function* () {
       const cwd = yield* checkpointWorkspace("delegated-task-status");
-      const rawTranscript = yield* readDelegatedTaskStatusTranscript(result);
+      const rawTranscript = yield* readDelegatedTaskStatusTranscript(result, notify !== undefined);
       const transcript = yield* CodexOrchestratorReplayHarness.decodeTranscript(
         materializeReplayTranscriptWorkspace(rawTranscript, cwd),
       );
@@ -374,6 +391,71 @@ describe("orchestrator MCP toolkit", () => {
               Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
               Effect.provideService(McpSchema.McpServerClient, client),
             );
+
+        if (notify !== undefined) {
+          yield* orchestrator.dispatch({
+            type: "thread.create",
+            createdBy: "user",
+            creationSource: "web",
+            commandId: CommandId.make("command:mcp-replay-target:create"),
+            threadId: targetThreadId,
+            projectId,
+            title: delegatedPrompt,
+            modelSelection: codexSelection,
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            branch: null,
+            worktreePath: cwd,
+          });
+          const afterSequence = yield* orchestrator.getThreadEventSequence(parentThreadId);
+          const send = () =>
+            invoke("t3_thread_send", {
+              threadId: targetThreadId,
+              message: delegatedPrompt,
+              clientRequestId: "direct-notice-replay",
+              notifyOnCompletion: notify,
+            });
+          const sent = yield* send().pipe(
+            Effect.flatMap((response) => decodeThreadSendResult(response.structuredContent)),
+          );
+          expect(sent.taskId).toBeUndefined();
+          const retry = yield* send().pipe(
+            Effect.flatMap((response) => decodeThreadSendResult(response.structuredContent)),
+          );
+          expect(retry.runId).toBe(sent.runId);
+          const threads = yield* ThreadManagementService.ThreadManagementService;
+          const settled = yield* threads.waitForThread({
+            threadId: targetThreadId,
+            projectId,
+            runId: sent.runId,
+            timeoutMs: 5000,
+          });
+          expect(settled.run?.status).toBe("completed");
+          if (notify) {
+            const event = yield* orchestrator
+              .streamStoredEventsFrom({
+                threadId: parentThreadId,
+                afterSequence,
+                eventType: "message.updated",
+              })
+              .pipe(
+                Stream.filter(
+                  ({ event }) =>
+                    event.type === "message.updated" &&
+                    event.payload.notification?.summary === "Messaged thread completed",
+                ),
+                Stream.runHead,
+                Effect.timeout("5 seconds"),
+              );
+            expect(Option.isSome(event)).toBe(true);
+          }
+          const notices = (yield* orchestrator.getThreadProjection(parentThreadId)).messages.filter(
+            (message) => message.notification?.summary === "Messaged thread completed",
+          );
+          expect(notices).toHaveLength(notify ? 1 : 0);
+          if (notify) expect(notices[0]?.text).toContain(delegatedResult);
+          return;
+        }
 
         const delegationStartSequence = yield* orchestrator.getThreadEventSequence(parentThreadId);
         const delegatedCall = yield* invoke("delegate_task", {

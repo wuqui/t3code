@@ -5,6 +5,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   EnvironmentId,
   managedPolicyDeniedMessage,
+  type OrchestrationV2Command,
   type OrchestrationV2Run,
   type OrchestrationV2ThreadShell,
   type SourceControlCloneRepositoryInput,
@@ -17,6 +18,7 @@ import {
 } from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as HandoffTestkit from "./handoff/ThreadHandoff.testkit.ts";
@@ -346,6 +348,8 @@ const mcpClient = McpSchema.McpServerClient.of({
  * caller whose modes the test picks. Its local threads never matter here.
  */
 const makeLaptop = Effect.gen(function* () {
+  const notice =
+    yield* Deferred.make<Extract<OrchestrationV2Command, { type: "message.dispatch" }>>();
   const linking = yield* layerLinkingEnvironment(laptop).pipe(Layer.build);
   const layerHere = Layer.mergeAll(
     McpHttpServer.layerOrchestratorToolkit,
@@ -391,6 +395,10 @@ const makeLaptop = Effect.gen(function* () {
           Effect.succeed({
             thread: liveThreadShell(threadId, { runtimeMode: "full-access" }),
           } as never),
+        dispatch: (command) =>
+          command.type === "message.dispatch"
+            ? Deferred.succeed(notice, command).pipe(Effect.as({ sequence: 0, storedEvents: [] }))
+            : Effect.die("Unexpected dispatch on laptop"),
       }),
     ),
     Layer.provide(
@@ -457,7 +465,7 @@ const makeLaptop = Effect.gen(function* () {
       }),
       Effect.provideService(McpSchema.McpServerClient, mcpClient),
     );
-  return { links: Context.get(linking, PeerLinks.PeerLinks), call, callAsClient };
+  return { links: Context.get(linking, PeerLinks.PeerLinks), call, callAsClient, notice };
 });
 
 const failureOf = (result: McpSchema.CallToolResult) => {
@@ -658,6 +666,37 @@ it.effect("keeps a forwarded wait short and its retries scoped to the caller", (
       expect(retried).toBe(first);
       expect(other).not.toBe(first);
       expect(first).not.toContain("same-key");
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect("wakes the sender at home when an opted-in send finishes on a linked peer", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const seen = yield* Ref.make<Seen>(nothingSeen);
+      const linkSession = yield* Ref.make("");
+      const b = yield* serveBox(seen, linkSession);
+      const a = yield* makeLaptop;
+      yield* linkTo(a.links, b, "auto");
+      yield* Ref.set(linkSession, (yield* b.linkedSessions)[0]!.sessionId);
+
+      const sender = "thread:laptop-full";
+      const result = yield* a.call(sender, "t3_thread_send", {
+        environmentId: box.environmentId,
+        threadId: boxThread,
+        message: "Wake me when this finishes.",
+        notifyOnCompletion: true,
+      });
+      expect(result.isError).toBe(false);
+      const notice = yield* Deferred.await(a.notice);
+      expect(notice).toMatchObject({
+        threadId: sender,
+        notification: { source: { kind: "system" }, outcome: "completed" },
+      });
+      expect(notice.text).toContain(`threadId ${boxThread} environmentId ${box.environmentId}`);
+      const { sends, waits } = yield* Ref.get(seen);
+      expect(sends).toHaveLength(1);
+      expect(waits).toMatchObject([{ threadId: boxThread, runId: boxRun }]);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
