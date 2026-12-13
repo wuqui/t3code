@@ -1,4 +1,5 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ProjectIconOverride } from "@t3tools/contracts/project";
 import { DEFAULT_READ_ALOUD_SETTINGS } from "@t3tools/contracts/readAloud";
 import { readAloudText } from "@t3tools/shared/read-aloud";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -154,21 +155,24 @@ vi.mock(import("../localApi"), async (original) => {
   };
 });
 const threadWorktrees = vi.hoisted(() => new Map<string, string>());
-const threadProjectEmojis = vi.hoisted(() => new Map<string, string>());
+const threadProjects = vi.hoisted(
+  () => new Map<string, { title: string; icon: ProjectIconOverride }>(),
+);
 vi.mock(import("../state/entities"), async (original) => {
   const actual = await original();
   return {
     ...actual,
     useThreadShell: ((ref: { threadId: string } | null) => {
       const shell = actual.useThreadShell(ref as never);
-      return ref !== null && threadProjectEmojis.has(ref.threadId)
-        ? { projectId: ref.threadId, title: "Finance", lineage: {} }
+      const fixture = ref === null ? undefined : threadProjects.get(ref.threadId);
+      return fixture && ref
+        ? { projectId: ref.threadId, title: fixture.title, lineage: {} }
         : shell;
     }) as never,
     useProject: ((ref: { projectId: string } | null) => {
       const project = actual.useProject(ref as never);
-      const emoji = ref === null ? undefined : threadProjectEmojis.get(ref.projectId);
-      return emoji === undefined ? project : { projectIcon: { kind: "emoji", emoji } };
+      const icon = ref === null ? undefined : threadProjects.get(ref.projectId)?.icon;
+      return icon === undefined ? project : { projectIcon: icon };
     }) as never,
     readThreadShell: ((ref: { threadId: string }) => {
       const worktreePath = threadWorktrees.get(ref.threadId);
@@ -602,7 +606,7 @@ function setup() {
   renderDiagram.mockReset();
   threadWorktrees.clear();
   contextMenuChoice.value = null;
-  threadProjectEmojis.clear();
+  threadProjects.clear();
   workspaceSearch.mockReset().mockResolvedValue(AsyncResult.success({ entries: [] }));
   filesystemMetadata.mockReset().mockResolvedValue(AsyncResult.success({ entries: [null] }));
 }
@@ -1157,7 +1161,10 @@ describe("ChatMarkdown inline code selection", () => {
 
   it("selects the whole line on triple-click beside a thread chip with an emoji project icon", async () => {
     setup();
-    threadProjectEmojis.set("finance-thread", "💰");
+    threadProjects.set("finance-thread", {
+      title: "Finance",
+      icon: { kind: "emoji", emoji: "💰" },
+    });
     await using screen = await renderText(
       "Yes, the [Finance](t3-thread://v2/environment/finance-thread) thread is in charge now.",
       {
@@ -1190,6 +1197,53 @@ describe("ChatMarkdown inline code selection", () => {
       selections.push(window.getSelection()?.toString().trim());
     }
     expect(selections).toEqual([line, line]);
+  });
+
+  it("selects a wrapped paragraph across a thread link and still opens the link on click", async () => {
+    setup();
+    threadProjects.set("fork-thread", {
+      title: "Tooling",
+      icon: { kind: "lucide", name: "bot-message-square", color: "blue" },
+    });
+    const environmentId = EnvironmentId.make("environment");
+    const text =
+      "Ja, das gehört in [Tooling](t3-thread://v2/environment/fork-thread). Ich habe die Details geprüft und gebe den Befund an das zuständige Team weiter.";
+    const container = document.createElement("div");
+    container.style.width = "300px";
+    await using screen = await render(
+      <ChatMarkdown
+        cwd={undefined}
+        environmentId={environmentId}
+        text={text + "\n\nNext paragraph."}
+      />,
+      { container },
+    );
+    const paragraph = container.querySelector("p")!;
+    const link = screen.getByRole("link", { name: "Thread, Tooling" });
+    await vi.waitFor(() =>
+      expect(link.element().querySelector("svg.lucide-bot-message-square")).not.toBeNull(),
+    );
+
+    const word = document.createRange();
+    word.setStart(paragraph.firstChild!, 0);
+    word.setEnd(paragraph.firstChild!, 2);
+    const wordBox = word.getBoundingClientRect();
+    const end = document.createRange();
+    end.selectNodeContents(paragraph.lastChild!);
+    expect(end.getBoundingClientRect().bottom).toBeGreaterThan(wordBox.bottom);
+    const paragraphBox = paragraph.getBoundingClientRect();
+    await userEvent.tripleClick(paragraph, {
+      position: {
+        x: wordBox.left - paragraphBox.left + wordBox.width / 2,
+        y: wordBox.top - paragraphBox.top + wordBox.height / 2,
+      },
+    });
+    expect(window.getSelection()?.toString().trim()).toBe(paragraph.textContent);
+
+    await link.click();
+    await vi.waitFor(() =>
+      expect(screen.router?.state.location.pathname).toBe("/environment/fork-thread"),
+    );
   });
 
   it("opens another machine's file in the thread that made it, or here on Option-click", async () => {
