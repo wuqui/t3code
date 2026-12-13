@@ -733,6 +733,12 @@ export const OrchestratorMcpThreadSendInput = Schema.Struct({
     }),
   ),
   clientRequestId: Schema.optional(OrchestratorMcpClientRequestId),
+  notifyOnCompletion: Schema.optional(
+    Schema.Boolean.annotate({
+      description:
+        "Wake you when the turn ends, and once if a card waits over 2 minutes. Best effort.",
+    }),
+  ),
 });
 export type OrchestratorMcpThreadSendInput = typeof OrchestratorMcpThreadSendInput.Type;
 

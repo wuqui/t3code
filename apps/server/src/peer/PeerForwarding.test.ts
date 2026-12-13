@@ -15,6 +15,7 @@ import {
 } from "@t3tools/contracts/baseSchemas";
 import { managedPolicyDeniedMessage } from "@t3tools/contracts/managedPolicy";
 import type {
+  OrchestrationV2Command,
   OrchestrationV2DomainEvent,
   OrchestrationV2Run,
 } from "@t3tools/contracts/orchestrationV2";
@@ -27,6 +28,7 @@ import * as ProviderContinuationRequests from "@t3tools/provider-core/server/Pro
 import { expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
@@ -56,7 +58,7 @@ import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.t
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ProjectService from "../project/ProjectService.ts";
-import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as ProviderRegistryMock from "../provider/testUtils/providerRegistryMock.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as SourceControlRepositoryService from "../sourceControl/SourceControlRepositoryService.ts";
 import * as PeerForwarding from "./PeerForwarding.ts";
@@ -512,13 +514,14 @@ const serveBox = (
         providers.length === 0
           ? Layer.empty
           : Layer.mergeAll(
-              Layer.mock(ProviderRegistry.ProviderRegistry)({
-                getProviders: Effect.succeed(providers),
-                refreshUsageLimits: () => Effect.void,
-              }),
-              Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
-                list: () => Effect.succeed(providers.map((provider) => provider.instanceId)),
-              }),
+              ProviderRegistryMock.layer(providers),
+              Layer.effect(
+                ProviderAdapterRegistry.ProviderAdapterRegistryV2,
+                Effect.map(ProviderAdapterRegistry.ProviderAdapterRegistryV2, (adapters) => ({
+                  ...adapters,
+                  list: () => Effect.succeed(providers.map((provider) => provider.instanceId)),
+                })),
+              ).pipe(Layer.provide(ProviderAdapterRegistry.layerFromAdapters([]))),
             ),
       ),
       Layer.provide(layerBoxSupport),
@@ -589,8 +592,23 @@ const seedLaptopThreads = Layer.effectDiscard(
  * caller whose modes the test picks. Its local threads never matter here.
  */
 const makeLaptop = Effect.gen(function* () {
+  const notice =
+    yield* Deferred.make<Extract<OrchestrationV2Command, { type: "message.dispatch" }>>();
   const linking = yield* layerLinkingEnvironment(laptop).pipe(Layer.build);
-  const layerLaptopCore = layerOrchestrationCore("peer-forwarding-laptop").pipe(
+  // A message to a thread here is caught instead of starting a turn.
+  const layerLaptopCore = Layer.effect(
+    ThreadManagement.ThreadManagementService,
+    Effect.map(ThreadManagement.ThreadManagementService, (threads) =>
+      ThreadManagement.ThreadManagementService.of({
+        ...threads,
+        dispatch: (command) =>
+          command.type === "message.dispatch"
+            ? Deferred.succeed(notice, command).pipe(Effect.as({ sequence: 0, storedEvents: [] }))
+            : threads.dispatch(command),
+      }),
+    ),
+  ).pipe(
+    Layer.provideMerge(layerOrchestrationCore("peer-forwarding-laptop")),
     Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
   );
   const layerHere = Layer.mergeAll(
@@ -661,6 +679,7 @@ const makeLaptop = Effect.gen(function* () {
     peers: Context.get(linking, PeerMcpClient.PeerMcpClient),
     call,
     callAsClient,
+    notice,
   };
 });
 
@@ -905,6 +924,37 @@ it.effect("keeps a forwarded wait short and its retries scoped to the caller", (
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
+it.effect("wakes the sender at home when an opted-in send finishes on a linked peer", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const seen = yield* Ref.make<Seen>(nothingSeen);
+      const linkSession = yield* Ref.make("");
+      const b = yield* serveBox(seen, linkSession);
+      const a = yield* makeLaptop;
+      yield* linkTo(a.links, b, "auto");
+      yield* Ref.set(linkSession, (yield* b.linkedSessions)[0]!.sessionId);
+
+      const sender = "thread:laptop-full";
+      const result = yield* a.call(sender, "t3_thread_send", {
+        environmentId: box.environmentId,
+        threadId: boxThread,
+        message: "Wake me when this finishes.",
+        notifyOnCompletion: true,
+      });
+      expect(result.isError).toBe(false);
+      const notice = yield* Deferred.await(a.notice);
+      expect(notice).toMatchObject({
+        threadId: sender,
+        notification: { source: { kind: "system" }, outcome: "completed" },
+      });
+      expect(notice.text).toContain(`threadId ${boxThread} environmentId ${box.environmentId}`);
+      const { sends, waits } = yield* Ref.get(seen);
+      expect(sends).toHaveLength(1);
+      expect(waits).toMatchObject([{ threadId: boxThread, runId: boxRun }]);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
 it.effect("launches in a linked environment with the caller's modes, retry-safe", () =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -1139,7 +1189,7 @@ it.effect("forwards t3_provider_usage and capabilities usageLimits to a linked e
       yield* linkTo(a.links, b, "read-only");
       yield* Ref.set(linkSession, (yield* b.linkedSessions)[0]!.sessionId);
 
-      const usageResult = yield* a.call("thread:laptop-auto", "t3_provider_usage", {
+      const usageResult = yield* a.call("thread:laptop-full", "t3_provider_usage", {
         environmentId: box.environmentId,
       });
       expect(usageResult.isError).not.toBe(true);
@@ -1161,7 +1211,7 @@ it.effect("forwards t3_provider_usage and capabilities usageLimits to a linked e
       expect(JSON.stringify(usage)).not.toContain("hidden@example.com");
       expect(JSON.stringify(usage)).not.toContain("hidden-fp");
 
-      const capsResult = yield* a.call("thread:laptop-auto", "orchestrator_capabilities", {
+      const capsResult = yield* a.call("thread:laptop-full", "orchestrator_capabilities", {
         environmentId: box.environmentId,
       });
       expect(capsResult.isError).not.toBe(true);
