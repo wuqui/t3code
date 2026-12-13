@@ -80,6 +80,9 @@ export const ProviderInstanceConfig = Schema.Struct({
   driver: ProviderDriverKind,
   displayName: Schema.optional(TrimmedNonEmptyString),
   accentColor: Schema.optional(TrimmedNonEmptyString),
+  // The user's name for the account behind this instance; the same name on several environments
+  // counts one usage quota when the provider reports no account of its own.
+  sharedAccount: Schema.optional(TrimmedNonEmptyString),
   environment: Schema.optionalKey(ProviderInstanceEnvironment),
   enabled: Schema.optionalKey(Schema.Boolean),
   usageAccess: Schema.optionalKey(ProviderUsageAccess),

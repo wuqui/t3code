@@ -24,6 +24,7 @@ import {
   resolveNewThreadModelSelection,
   unshownFailedHubAccounts,
 } from "./usageLimits.ts";
+import { collectLimitNotices } from "./usageLimitsCopy.ts";
 
 const now = Date.parse("2026-09-03T12:00:00.000Z");
 
@@ -215,6 +216,95 @@ describe("pools", () => {
     checkedAt,
   };
   const laptop = { entry: { target: { label: "Laptop" } } };
+
+  const separate = [
+    [49, 49],
+    [50, 50],
+  ];
+  it.each([
+    [
+      "one reported account",
+      [{ email: "quota@example.com" }, { email: "QUOTA@example.com" }],
+      [[99], [100]],
+      false,
+    ],
+    [
+      "separate reported accounts",
+      [{ email: "first@example.com" }, { email: "second@example.com" }],
+      separate,
+      false,
+    ],
+    ["unidentified accounts", [{}, {}], separate, false],
+    [
+      "one shared account name",
+      [{ sharedAccount: "Google" }, { sharedAccount: " google" }],
+      [[99], [100]],
+      false,
+    ],
+    [
+      "different shared account names",
+      [{ sharedAccount: "Work" }, { sharedAccount: "Home" }],
+      separate,
+      false,
+    ],
+    [
+      "a shared name beside a reported account",
+      [{ email: "quota@example.com", sharedAccount: "Google" }, { sharedAccount: "Google" }],
+      [[99], [100]],
+      false,
+    ],
+    [
+      "a shared name over different reported accounts",
+      [
+        { email: "first@example.com", sharedAccount: "Google" },
+        { email: "second@example.com", sharedAccount: "Google" },
+      ],
+      separate,
+      true,
+    ],
+  ] as const)("pools identical Antigravity readings for %s", (_name, logins, refills, conflict) => {
+    const presentations = new Map(
+      logins.map(
+        (login, index) =>
+          [
+            EnvironmentId.make(`env-${index}`),
+            {
+              entry: { target: { label: `Mac ${index + 1}` } },
+              serverConfig: {
+                providers: [
+                  provider({
+                    driver: ProviderDriverKind.make("antigravity"),
+                    instanceId: ProviderInstanceId.make("antigravity"),
+                    ...("sharedAccount" in login ? { sharedAccount: login.sharedAccount } : {}),
+                    auth: {
+                      status: "authenticated",
+                      ...("email" in login ? { email: login.email } : {}),
+                    },
+                    usageLimits: {
+                      checkedAt,
+                      windows: [
+                        { ...weekly, id: "gemini-weekly", usedPercent: 98.71 },
+                        { ...weekly, id: "3p-weekly", usedPercent: 100 },
+                      ],
+                    },
+                  }),
+                ],
+              },
+            },
+          ] as const,
+      ),
+    );
+
+    const accounts = collectLimitAccounts(presentations);
+    const windows = collectLimitPools(accounts, now)[0]?.windows;
+    expect(windows?.map((row) => row.columns.length)).toEqual(refills.map((row) => row.length));
+    expect(windows?.map((row) => row.resets.map((reset) => reset.restoresPercent))).toEqual(
+      refills,
+    );
+    expect(
+      collectLimitNotices(presentations).some((notice) => notice.includes("different accounts")),
+    ).toBe(conflict);
+  });
 
   it("merges one account reported natively on two environments and by a hub into one entry", () => {
     const native = provider({

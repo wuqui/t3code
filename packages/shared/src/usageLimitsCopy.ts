@@ -1,14 +1,16 @@
-import type {
-  ProviderConsumeResetCreditInput,
-  ServerProviderResetCredits,
-  ServerProviderUsageLimits,
-  ServerProviderUsageWindow,
+import {
+  PROVIDER_DISPLAY_NAMES,
+  type ProviderConsumeResetCreditInput,
+  type ServerProviderResetCredits,
+  type ServerProviderUsageLimits,
+  type ServerProviderUsageWindow,
 } from "@t3tools/contracts";
 import { mFallback, msg, plural, part, type Msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 import {
   collectExternalUsageLinks as collectExternalUsageLinksWith,
+  conflictingSharedAccounts,
   cursorUsageWindowDetails as cursorUsageWindowDetailsBase,
   type LimitPool,
   type LimitPresentations,
@@ -88,6 +90,13 @@ export function collectLimitNotices(
   const notices = new Set<string>();
   // A failed hub read needs no notice when another report already shows the account's row.
   const failedAccounts = unshownFailedHubAccounts(presentations);
+  for (const { driver, name } of conflictingSharedAccounts(presentations)) {
+    notices.add(
+      resolve(
+        msg`${{ provider: PROVIDER_DISPLAY_NAMES[driver] ?? String(driver) }}: Instances named “${{ name }}” are signed in to different accounts, so their limits stay separate.`,
+      ),
+    );
+  }
   for (const presentation of presentations.values()) {
     const environmentLabel = presentation.entry.target.label;
     for (const provider of providersWithLimits(presentation.serverConfig?.providers ?? [])) {

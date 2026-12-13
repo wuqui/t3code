@@ -6097,6 +6097,12 @@
   "8d4299c18369f2e4": "Dieses Konto hat keine Abonnementlimits.",
   "b44af9ec1c794684": "Limits konnten nicht gelesen werden.",
   "7f885e0e9626b3d2": "Keine Limits gemeldet.",
+  "948535deb9802269": [
+    ["provider"],
+    ": Die Instanzen mit dem Namen „",
+    ["name"],
+    "“ sind bei verschiedenen Konten angemeldet, ihre Limits bleiben deshalb getrennt."
+  ],
   "0c6e1cc420310b66": [
     ["source"],
     ": Keine Codex-, Claude- oder Grok-Konten. Übersprungen: ",
@@ -18618,6 +18624,10 @@
   "502e1de56ce98af5": "Instanzbezeichnung",
   "9cd256a649ccf009": "Nutzungszugriff",
   "8b47a54db7cec7b7": ["Nutzungszugriff für ", ["provider"]],
+  "a4f5270a1aed6e97": "Gemeinsames Konto",
+  "e18ee4f473671230": "Gib jeder Umgebung, die bei diesem Konto angemeldet ist, denselben Namen, damit „Alle Umgebungen“ seine Limits nur einmal zählt. Ein Konto, das der Agent selbst meldet, hat Vorrang.",
+  "ff5b5ded874ab25b": "Nicht geteilt",
+  "d0d465bd05d21358": ["Gemeinsames Konto für ", ["provider"]],
   "35ec87449559ba42": "Einrichtung",
   "7785b9c923092c58": "Laufzeit",
   "245c4473a9c5c88f": "Modelle",

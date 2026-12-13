@@ -237,6 +237,7 @@ interface AccountReport {
   readonly email?: string | undefined;
   readonly workspaceId?: string | undefined;
   readonly usageLimits?: ServerProviderUsageLimits | undefined;
+  readonly sharedAccount?: string | undefined;
 }
 
 const nativeReport = (provider: ServerProvider): AccountReport => ({
@@ -244,19 +245,52 @@ const nativeReport = (provider: ServerProvider): AccountReport => ({
   email: provider.auth.email,
   workspaceId: provider.auth.workspaceId,
   usageLimits: provider.usageLimits,
+  sharedAccount: provider.sharedAccount,
 });
+
+const sharedAccountKey = (report: AccountReport) => {
+  const name = report.sharedAccount?.trim().toLowerCase();
+  return name ? `${report.driver}:shared:${name}` : null;
+};
+
+// A shared account name joins reports without an account of their own to the one account its
+// identified members report. Members that report different accounts conflict and stay apart.
+function sharedAccountIdentities(reports: Iterable<AccountReport>) {
+  const reported = new Map<string, Set<string>>();
+  for (const report of reports) {
+    const shared = sharedAccountKey(report);
+    if (!shared) continue;
+    const known = reported.get(shared) ?? new Set<string>();
+    const key = accountKey(report.driver, report.email, report.usageLimits);
+    if (key) known.add(key);
+    reported.set(shared, known);
+  }
+  const conflicts = new Set(
+    [...reported].filter(([, known]) => known.size > 1).map(([key]) => key),
+  );
+  const identity = (report: AccountReport): string | null => {
+    const key = accountKey(report.driver, report.email, report.usageLimits);
+    if (key) return key;
+    const shared = sharedAccountKey(report);
+    if (!shared || conflicts.has(shared)) return null;
+    return [...(reported.get(shared) ?? [])][0] ?? shared;
+  };
+  return { identity, conflicts };
+}
 
 // Include every enabled login, even unreadable workspaces.
 function accountKeyResolver(reports: Iterable<AccountReport>) {
+  const all = [...reports];
+  const { identity } = sharedAccountIdentities(all);
   const workspaces = new Map<string, Set<string>>();
-  for (const report of reports) {
-    const key = accountKey(report.driver, report.email, report.usageLimits);
+  for (const report of all) {
+    const key = identity(report);
     if (key && report.workspaceId) {
       workspaces.set(key, (workspaces.get(key) ?? new Set()).add(report.workspaceId));
     }
   }
   return (report: AccountReport): string | null => {
-    const key = accountKey(report.driver, report.email, report.usageLimits);
+    const key = identity(report);
     if (!key) return null;
     if (report.workspaceId) return `${key}:${report.workspaceId}`;
     const known = workspaces.get(key);
@@ -267,15 +301,33 @@ function accountKeyResolver(reports: Iterable<AccountReport>) {
 
 const hubAccountName = (account: { readonly id: string }) => account.id.replace(/\.json$/i, "");
 
+const accountReports = (presentations: LimitPresentations): AccountReport[] =>
+  [...presentations.values()].flatMap((presentation) => [
+    ...(presentation.serverConfig?.providers ?? [])
+      .filter((provider) => provider.enabled)
+      .map(nativeReport),
+    ...(presentation.serverConfig?.usageLimitSources ?? []).flatMap((source) => source.accounts),
+  ]);
+
 function limitAccountKeyResolver(presentations: LimitPresentations) {
-  return accountKeyResolver(
-    [...presentations.values()].flatMap((presentation) => [
-      ...(presentation.serverConfig?.providers ?? [])
-        .filter((provider) => provider.enabled)
-        .map(nativeReport),
-      ...(presentation.serverConfig?.usageLimitSources ?? []).flatMap((source) => source.accounts),
-    ]),
-  );
+  return accountKeyResolver(accountReports(presentations));
+}
+
+/** Shared account names whose instances report different accounts, and so are not joined. */
+export function conflictingSharedAccounts(
+  presentations: LimitPresentations,
+): ReadonlyArray<{ readonly driver: ServerProvider["driver"]; readonly name: string }> {
+  const reports = accountReports(presentations);
+  const { conflicts } = sharedAccountIdentities(reports);
+  const named = new Map<string, { driver: ServerProvider["driver"]; name: string }>();
+  for (const report of reports) {
+    const shared = sharedAccountKey(report);
+    const name = report.sharedAccount?.trim();
+    if (shared && name && conflicts.has(shared) && !named.has(shared)) {
+      named.set(shared, { driver: report.driver, name });
+    }
+  }
+  return [...named.values()];
 }
 
 const nativeRowKey = (

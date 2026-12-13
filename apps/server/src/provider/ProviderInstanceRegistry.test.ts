@@ -300,7 +300,7 @@ describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
       }).pipe(Effect.provide(layerTest)),
   );
 
-  it.effect.each([{ displayName: "Renamed" }])(
+  it.effect.each([{ displayName: "Renamed" }, { sharedAccount: "Google" }])(
     "keeps the live instance when only %o changes",
     (presentation) =>
       Effect.gen(function* () {

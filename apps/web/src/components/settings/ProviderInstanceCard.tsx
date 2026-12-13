@@ -1008,6 +1008,16 @@ export function ProviderInstanceCard({
   const updateUsageAccess = (allowed: boolean) =>
     onUpdate({ ...instance, usageAccess: allowed ? "allowed" : "denied" });
 
+  const updateSharedAccount = (value: string) => {
+    const trimmed = value.trim();
+    const { sharedAccount: _omit, ...rest } = instance;
+    onUpdate(
+      trimmed.length > 0
+        ? ({ ...rest, sharedAccount: trimmed } as ProviderInstanceConfig)
+        : (rest as ProviderInstanceConfig),
+    );
+  };
+
   const updateAccentColor = (value: string) => {
     const normalized = normalizeProviderAccentColor(value);
     const { accentColor: _omit, ...rest } = instance;
@@ -1475,6 +1485,25 @@ export function ProviderInstanceCard({
                 disabled={readOnly}
                 onCheckedChange={(checked) => updateUsageAccess(Boolean(checked))}
                 aria-label={gt`Usage access for ${{ provider: displayName }}`}
+              />
+            }
+          />
+        ) : null}
+        {readsUsage ? (
+          <SettingsRow
+            title={gt`Shared account`}
+            description={gt`Use the same name on each environment signed in to this account, so All environments counts its limits once. An account the agent reports itself takes precedence.`}
+            control={
+              <DraftInput
+                id={`provider-instance-${instanceId}-shared-account`}
+                size="sm"
+                className="w-full min-w-0 @min-[32rem]/settings-row:w-56"
+                value={instance.sharedAccount ?? ""}
+                onCommit={updateSharedAccount}
+                disabled={readOnly}
+                placeholder={gt`Not shared`}
+                aria-label={gt`Shared account for ${{ provider: displayName }}`}
+                spellCheck={false}
               />
             }
           />

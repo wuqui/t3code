@@ -75,6 +75,7 @@ const entryEqual = (a: ProviderInstanceConfig, b: ProviderInstanceConfig): boole
 const withoutPresentation = ({
   displayName: _displayName,
   accentColor: _accentColor,
+  sharedAccount: _sharedAccount,
   usageAccess: _usageAccess,
   ...runtime
 }: ProviderInstanceConfig) => runtime;
@@ -100,6 +101,9 @@ const withLivePresentation = (
       if (stamped) next[key] = stamped;
       else delete next[key];
     }
+    // Drivers know nothing of the shared account name, so it is always stamped here.
+    if (current.sharedAccount) next.sharedAccount = current.sharedAccount;
+    else delete next.sharedAccount;
     return next;
   };
   const { snapshot, snapshotForCwd } = instance;

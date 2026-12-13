@@ -6065,6 +6065,12 @@
   "8d4299c18369f2e4": "Ce compte n’a pas de limites d’abonnement.",
   "b44af9ec1c794684": "Impossible de lire les limites.",
   "7f885e0e9626b3d2": "Aucune limite signalée.",
+  "948535deb9802269": [
+    ["provider"],
+    ": Instances named “",
+    ["name"],
+    "” are signed in to different accounts, so their limits stay separate."
+  ],
   "0c6e1cc420310b66": [
     ["source"],
     " : aucun compte Codex, Claude ou Grok. Ignorés : ",
@@ -18621,6 +18627,10 @@
   "502e1de56ce98af5": "Libellé de l’instance",
   "9cd256a649ccf009": "Accès à l'utilisation",
   "8b47a54db7cec7b7": ["Accès à l'utilisation pour ", ["provider"]],
+  "a4f5270a1aed6e97": "Shared account",
+  "e18ee4f473671230": "Use the same name on each environment signed in to this account, so All environments counts its limits once. An account the agent reports itself takes precedence.",
+  "ff5b5ded874ab25b": "Not shared",
+  "d0d465bd05d21358": ["Shared account for ", ["provider"]],
   "35ec87449559ba42": "Configuration",
   "7785b9c923092c58": "Environnement d’exécution",
   "245c4473a9c5c88f": "Modèles",
