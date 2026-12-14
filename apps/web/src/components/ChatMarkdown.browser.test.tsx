@@ -949,6 +949,56 @@ describe("ChatMarkdown inline code selection", () => {
     );
   });
 
+  it("selects a whole mixed paragraph or list item on triple-click past a monogram thread chip", async () => {
+    setup();
+    threadProjects.set("ungpt-thread", {
+      title: "UNGPT",
+      icon: { kind: "monogram", text: "UN", color: "blue" },
+    });
+    const line =
+      "**Soll ich das PDF gleich im [UNGPT](t3-thread://v2/environment/ungpt-thread)-Thread ausfüllen** (dann *ca. 5 Std.*, `App`, [App.tsx](/tmp/project/src/App.tsx) und [docs](https://example.com/docs))? Sag mir Bescheid.";
+    const container = document.createElement("div");
+    container.style.width = "900px";
+    await using _screen = await render(
+      <ChatMarkdown
+        cwd="/tmp/project"
+        environmentId={EnvironmentId.make("environment")}
+        text={`${line}\n\n- ${line}\n  - nested\n\nNext paragraph.`}
+      />,
+      { container },
+    );
+    const paragraph = container.querySelector("p")!;
+    const item = container.querySelector("li")!;
+    await vi.waitFor(() =>
+      expect(paragraph.querySelector('[data-slot="project-monogram"]')).not.toBeNull(),
+    );
+
+    const selections: Array<string | undefined> = [];
+    const expected: Array<string | undefined> = [];
+    for (const block of [paragraph, item]) {
+      for (const word of ["Soll", "Bescheid"]) {
+        const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+        let text = walker.nextNode() as Text;
+        while (!text.data.includes(word)) text = walker.nextNode() as Text;
+        const range = document.createRange();
+        range.setStart(text, text.data.indexOf(word));
+        range.setEnd(text, text.data.indexOf(word) + word.length);
+        const wordBox = range.getBoundingClientRect();
+        const box = block.getBoundingClientRect();
+        window.getSelection()?.removeAllRanges();
+        await userEvent.tripleClick(block, {
+          position: {
+            x: wordBox.left - box.left + wordBox.width / 2,
+            y: wordBox.top - box.top + wordBox.height / 2,
+          },
+        });
+        selections.push(window.getSelection()?.toString().replace(/\s+/g, ""));
+        expected.push(paragraph.textContent?.replace(/\s+/g, ""));
+      }
+    }
+    expect(selections).toEqual(expected);
+  });
+
   it("opens another machine's file in the thread that made it, or here on Option-click", async () => {
     setup();
     const here = {

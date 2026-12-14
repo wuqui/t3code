@@ -163,6 +163,7 @@ import { rightPanelHostRef, useRightPanelStore } from "../rightPanelStore";
 import { useDiffPanelStore } from "../diffPanelStore";
 import { repositoryFilePath } from "@t3tools/client-runtime/state/thread-repositories";
 import { useOpenIssueLink } from "../lib/openIssueLink";
+import { selectClickedLine } from "../lib/selectClickedLine";
 import {
   preloadIssueDetailPanel,
   preloadPullRequestDetailPanel,
@@ -2426,6 +2427,7 @@ function ChatMarkdown({
         componentState.isStreaming && (!remounted || text !== textAtMount) ? "" : undefined
       }
       onCopy={handleCopy}
+      onMouseUp={selectClickedLine}
     >
       <ChatMarkdownRendererContext value={componentState}>
         {blocks.map((source, index) => (
