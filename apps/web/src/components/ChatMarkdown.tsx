@@ -167,6 +167,7 @@ import { FileLinkOpenerContext } from "./files/fileLinkOpener";
 import { useDiffPanelStore } from "../diffPanelStore";
 import { findLatestTurnChangingFile } from "@t3tools/client-runtime/state/thread-checkpoints";
 import { useOpenIssueLink } from "../lib/openIssueLink";
+import { selectClickedLine } from "../lib/selectClickedLine";
 import {
   preloadIssueDetailPanel,
   preloadPullRequestDetailPanel,
@@ -2751,6 +2752,7 @@ function ChatMarkdown({
       }
       onCopy={handleCopy}
       onDoubleClick={selectInlineCode}
+      onMouseUp={selectClickedLine}
     >
       <ChatMarkdownRendererContext value={componentState}>{sources}</ChatMarkdownRendererContext>
       {localMediaPreview ? (
