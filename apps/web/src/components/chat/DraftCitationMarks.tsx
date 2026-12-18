@@ -16,6 +16,8 @@ import { observeResize } from "~/lib/observeResize";
 
 const HIGHLIGHT_NAME = "t3-assistant-citation-draft";
 const MARK_SIZE_PX = 20;
+const MARK_GAP_PX = 6;
+const GUTTER = `${MARK_SIZE_PX + MARK_GAP_PX * 2}px`;
 
 type Mark = { key: string; citation: AssistantCitation; left: number; top: number };
 
@@ -32,6 +34,12 @@ function findSource(viewport: HTMLElement, citation: AssistantCitation): HTMLEle
     }
   }
   return null;
+}
+
+function setGutter(source: HTMLElement, on: boolean) {
+  const value = on ? GUTTER : "";
+  // Writing an unchanged style would still notify the observer that re-measures on style changes.
+  if (source.style.paddingInlineEnd !== value) source.style.paddingInlineEnd = value;
 }
 
 function sameMarks(a: readonly Mark[], b: readonly Mark[]) {
@@ -77,6 +85,8 @@ export function DraftCitationMarks({
     const highlight = registry ? new Highlight() : null;
     if (registry && highlight) registry.set(HIGHLIGHT_NAME, highlight);
     let resolved: { citation: AssistantCitation; source: HTMLElement; range: Range }[] = [];
+    let padded = new Set<HTMLElement>();
+    let stopSourceResize = () => {};
     let stale = true;
     let frame = 0;
 
@@ -93,21 +103,42 @@ export function DraftCitationMarks({
           resolved.push({ citation, source, range });
           highlight?.add(range);
         }
+        stopSourceResize();
+        // Rewrapping (a wider chat, a loaded image) moves the quotes without resizing the viewport.
+        stopSourceResize = observeResize(
+          [...new Set(resolved.map((entry) => entry.source))],
+          schedule,
+        );
       }
       const bounds = viewport.getBoundingClientRect();
-      const next: Mark[] = [];
+      const placed: Mark[] = [];
+      const gutters = new Set<HTMLElement>();
       for (const { citation, source, range } of resolved) {
+        const right = source.getBoundingClientRect().right;
+        // Without room beside the message, its text makes room inside it, so a mark never covers it.
+        const inside = right + MARK_GAP_PX + MARK_SIZE_PX + MARK_GAP_PX > bounds.right;
+        if (inside) gutters.add(source);
         const rects = range.getClientRects();
         const line = rects.item(rects.length - 1);
         if (!line) continue;
-        const top = line.top + line.height / 2 - MARK_SIZE_PX / 2;
+        placed.push({
+          key: assistantCitationIdentity(citation),
+          citation,
+          left: inside ? right - MARK_SIZE_PX - MARK_GAP_PX / 2 : right + MARK_GAP_PX,
+          top: line.top + line.height / 2 - MARK_SIZE_PX / 2,
+        });
+      }
+      for (const source of padded) if (!gutters.has(source)) setGutter(source, false);
+      for (const source of gutters) setGutter(source, true);
+      padded = gutters;
+      // Quotes that end on the same line get one mark each, one below the other.
+      placed.sort((a, b) => a.top - b.top);
+      const next: Mark[] = [];
+      for (const mark of placed) {
+        const previous = next.at(-1);
+        const top = previous ? Math.max(mark.top, previous.top + MARK_SIZE_PX + 2) : mark.top;
         if (top < bounds.top || top + MARK_SIZE_PX > bounds.bottom) continue;
-        // The gutter beside the message keeps the mark off the text; narrow windows have none.
-        const left = Math.min(
-          source.getBoundingClientRect().right + 6,
-          bounds.right - MARK_SIZE_PX - 6,
-        );
-        next.push({ key: assistantCitationIdentity(citation), citation, left, top });
+        next.push({ ...mark, top });
       }
       setMarks((current) => (sameMarks(current, next) ? current : next));
     };
@@ -119,15 +150,25 @@ export function DraftCitationMarks({
       schedule();
     };
 
-    const mutations = new MutationObserver(invalidate);
-    mutations.observe(viewport, { childList: true, subtree: true, characterData: true });
+    const content = new MutationObserver(invalidate);
+    content.observe(viewport, { childList: true, subtree: true, characterData: true });
+    // Rows move by the list's inline styles and the column by the chat width setting or lane
+    // insets on ancestors; none of these scroll or resize the viewport.
+    const layout = new MutationObserver(schedule);
+    layout.observe(viewport.ownerDocument.documentElement, {
+      subtree: true,
+      attributeFilter: ["style", "class", "hidden", "open"],
+    });
     const stopResize = observeResize(viewport, invalidate);
     viewport.addEventListener("scroll", schedule, { capture: true, passive: true });
     window.addEventListener("resize", schedule);
     measure();
     return () => {
       cancelAnimationFrame(frame);
-      mutations.disconnect();
+      content.disconnect();
+      layout.disconnect();
+      stopSourceResize();
+      for (const source of padded) setGutter(source, false);
       stopResize();
       viewport.removeEventListener("scroll", schedule, { capture: true });
       window.removeEventListener("resize", schedule);
