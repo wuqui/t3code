@@ -90,8 +90,8 @@ import {
   isProviderAvailable,
   type ServerProvider,
   type ServerProviderModel,
-  type ServerProviderUsageLimits,
 } from "@t3tools/contracts/server";
+import type { ServerProviderUsageLimits } from "@t3tools/contracts/providerUsageLimits";
 import {
   resolveProjectProviderInstanceEnabled,
   type ServerSettings as ServerSettingsValues,

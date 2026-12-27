@@ -16,6 +16,7 @@ import { cn } from "~/lib/utils";
 import { useVisibleThreadShells } from "~/state/entities";
 import { useLinkedEnvironments } from "~/state/peerLinks";
 import { useThreadSearch } from "~/state/queries";
+import { threadOpens } from "~/state/threadOpens";
 
 import { Popover, PopoverPopup } from "../ui/popover";
 
@@ -99,6 +100,7 @@ export function useThreadMentionCompletion(input: {
             excludeThreadId: threadRef?.environmentId === environmentId ? threadRef.threadId : null,
             query: mention.query,
             now,
+            threadOpens,
             recentWhenEmpty: true,
           },
           messages,

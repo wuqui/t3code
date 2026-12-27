@@ -18,6 +18,7 @@ import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/provi
 import { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
@@ -784,13 +785,10 @@ describe("a change below full access the person approves in the app", () => {
       }
       const runs = yield* Ref.make(0);
       const asked: Array<string> = [];
+      const askedOnce = yield* Deferred.make<void>();
       const server = McpHttpServer.toolkitRegistration(ApprovalToolkit, changes(runs)).pipe(
         Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
-        Layer.provideMerge(
-          Layer.mock(ThreadManagement.ThreadManagementService)({
-            getThreadShell: (threadId) => Effect.succeed(shells.get(threadId) ?? null),
-          }),
-        ),
+        Layer.provideMerge(makeSeededThreadsLayer()),
       );
       const callAs = (
         tool: "approvable_change" | "unapprovable_change",
@@ -826,6 +824,7 @@ describe("a change below full access the person approves in the app", () => {
                 elicit: (elicitation: { readonly message: string }) =>
                   Effect.gen(function* () {
                     asked.push(elicitation.message);
+                    yield* Deferred.succeed(askedOnce, undefined);
                     if (options.person === "away") return yield* Effect.never;
                     if (options.person !== "client-only" && threadId !== undefined) {
                       yield* sessions.answerApprovalRequests(
@@ -842,7 +841,7 @@ describe("a change below full access the person approves in the app", () => {
             Effect.provide(server),
           );
         });
-      return { runs, asked, callAs };
+      return { runs, asked, askedOnce, callAs };
     });
 
   const outcome = (text: string) =>
@@ -879,8 +878,9 @@ describe("a change below full access the person approves in the app", () => {
 
   it.effect("refuses when no one answers within 10 minutes", () =>
     Effect.gen(function* () {
-      const { runs, callAs } = yield* harness({ person: "away" });
+      const { runs, askedOnce, callAs } = yield* harness({ person: "away" });
       const fiber = yield* callAs("approvable_change", supervised).pipe(Effect.forkChild);
+      yield* Deferred.await(askedOnce);
       yield* TestClock.adjust(McpToolAccess.ENVIRONMENT_CHANGE_APPROVAL_TIMEOUT);
       const result = yield* Fiber.join(fiber);
       expect(outcome(result)).toBe("capability_denied");

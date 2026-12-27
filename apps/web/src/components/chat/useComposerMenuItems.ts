@@ -240,6 +240,7 @@ export function useComposerMenuItems({
           excludeThreadId: activeThreadId,
           query: mentionQuery,
           now,
+          threadOpens,
           recentWhenEmpty: true,
         },
         messages,

@@ -5763,6 +5763,8 @@
   "7f885e0e9626b3d2": "Keine Limits gemeldet.",
   "0c6e1cc420310b66": [["source"], ": Keine Codex-, Claude- oder Grok-Konten. Übersprungen: ", ["providers"], "."],
   "ae26cde57e70ff51": [["source"], ": Keine Konten gemeldet."],
+  "6c7bc5b560ffc15b": [["subject"], ": Veraltet, Stand ", ["time"], ". Die letzte Abfrage ist fehlgeschlagen."],
+  "948535deb9802269": [["provider"], ": Die Instanzen mit dem Namen „", ["name"], "“ sind bei verschiedenen Konten angemeldet, ihre Limits bleiben deshalb getrennt."],
   "b8b564f4038a8c82": [["days"], " T. ", ["hours"], " Std."],
   "f721d8b0131c9d36": [["label"], " · noch ", ["count"], " · läuft ab in ", ["expires"]],
   "14ee7ef93475b6cf": [["label"], " · noch ", ["count"]],

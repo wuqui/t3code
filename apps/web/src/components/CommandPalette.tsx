@@ -156,6 +156,7 @@ import {
 } from "../state/environments";
 import {
   readVisibleThreadShells,
+  usePaletteThreadShells,
   useAnyEnvironmentHiding,
   useHiddenThreadKeys,
   useEnvironmentThreadRefs,
@@ -1238,6 +1239,7 @@ function OpenCommandPaletteDialog(props: {
     },
   });
 
+  const paletteThreads = usePaletteThreadShells();
   const {
     threadItems: allThreadItems,
     threadMessageItems,
@@ -2302,7 +2304,7 @@ function OpenCommandPaletteDialog(props: {
   const projectThreadValues = new Set(
     projectThreadsKeys === null
       ? []
-      : threads
+      : paletteThreads
           .filter((thread) => projectThreadsKeys.has(`${thread.environmentId}:${thread.projectId}`))
           .map((thread) => `thread:${thread.environmentId}:${thread.id}`),
   );

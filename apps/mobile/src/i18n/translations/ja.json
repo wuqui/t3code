@@ -5675,6 +5675,8 @@
   "7f885e0e9626b3d2": "報告された上限はありません。",
   "0c6e1cc420310b66": [["source"], ": Codex・Claude・Grok のアカウントはありません。スキップ: ", ["providers"], "。"],
   "ae26cde57e70ff51": [["source"], ": 報告されたアカウントはありません。"],
+  "6c7bc5b560ffc15b": [["subject"], ": Out of date, as of ", ["time"], ". The latest read failed."],
+  "948535deb9802269": [["provider"], ": Instances named “", ["name"], "” are signed in to different accounts, so their limits stay separate."],
   "b8b564f4038a8c82": [["days"], "日", ["hours"], "時間"],
   "f721d8b0131c9d36": [["label"], " · 残り ", ["count"], " · ", ["expires"], "後に期限切れ"],
   "14ee7ef93475b6cf": [["label"], " · 残り ", ["count"]],

@@ -757,6 +757,21 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
     assert.isNull(bare.extraArgs?.["plugin-dir"]);
   });
 
+  it("offers Claude's task tools unless the person set them", () => {
+    const appThread = {
+      lineage: {
+        parentThreadId: null,
+        relationshipToParent: null,
+        rootThreadId: ThreadId.make("t"),
+      },
+    };
+    const taskTools = (environment: NodeJS.ProcessEnv) =>
+      ClaudeAdapter.claudeQueryEnvironment(environment, appThread, undefined)
+        .CLAUDE_CODE_ENABLE_TODO_TOOLS;
+    assert.equal(taskTools({}), "1");
+    assert.equal(taskTools({ CLAUDE_CODE_ENABLE_TODO_TOOLS: "0" }), "0");
+  });
+
   it("makes a resumed Claude session wait for its MCP servers before the first request", () => {
     const appThread = {
       lineage: {
@@ -789,9 +804,11 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
       environment: NodeJS.ProcessEnv,
       appThread: Parameters<typeof ClaudeAdapter.claudeQueryEnvironment>[1],
     ) => ClaudeAdapter.claudeQueryEnvironment(environment, appThread, undefined);
-    assert.deepEqual(environmentFor({}, main), {});
-    assert.deepEqual(environmentFor({}, child), { CLAUDE_CODE_ARTIFACT: "0" });
+    const taskTools = { CLAUDE_CODE_ENABLE_TODO_TOOLS: "1" };
+    assert.deepEqual(environmentFor({}, main), taskTools);
+    assert.deepEqual(environmentFor({}, child), { ...taskTools, CLAUDE_CODE_ARTIFACT: "0" });
     assert.deepEqual(environmentFor({ CLAUDE_CODE_ARTIFACT: "1" }, child), {
+      ...taskTools,
       CLAUDE_CODE_ARTIFACT: "1",
     });
   });
@@ -1886,6 +1903,33 @@ describe("ClaudeAdapter approvals, permissions, settings restrictions & plan mod
     }).pipe(Effect.provide(layerAdapterTest)),
   );
 
+  it.effect("keeps the file target in prompt when Edit approval includes a decisionReason", () =>
+    Effect.gen(function* () {
+      const h = yield* makeClaudeHarness({ runtimePolicy: { runtimeMode: "approval-required" } });
+      yield* h.startTurn("Edit the file.");
+      const decision = yield* h.claude
+        .requestToolPermission({
+          toolName: "Edit",
+          toolInput: { file_path: "/workspace/src/app.ts", old_string: "a", new_string: "b" },
+          toolUseID: "tool-edit-approval",
+          decisionReason: "Path is outside allowed working directories",
+        })
+        .pipe(Effect.forkScoped);
+      const request = yield* h.harness.awaitRequest();
+      assert.equal(request.kind, "file-change");
+      const { turnItem } = yield* h.harness.awaitEventOf(
+        "turn_item.updated",
+        (e) => e.turnItem.type === "approval_request",
+      );
+      if (turnItem.type !== "approval_request") return assert.fail("Expected an approval card");
+      assert.equal(turnItem.prompt, "Edit: /workspace/src/app.ts");
+      assert.equal(turnItem.reason, "Path is outside allowed working directories");
+
+      yield* h.runtime.respondToRuntimeRequest({ requestId: request.id, decision: "decline" });
+      assert.equal((yield* Fiber.join(decision))?.behavior, "deny");
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
   it.effect(
     "handles full-access safety checks, AskUserQuestion, ExitPlanMode, and SDK resume dialog",
     () =>
@@ -2396,6 +2440,7 @@ describe("ClaudeAdapter approvals, permissions, settings restrictions & plan mod
         assert.deepStrictEqual((yield* opened()).env, {
           PATH: "/usr/bin",
           CLAUDE_CODE_ENABLE_CFC: "1",
+          CLAUDE_CODE_ENABLE_TODO_TOOLS: "1",
         });
         assert.deepStrictEqual(sharedEnv, { PATH: "/usr/bin" });
 

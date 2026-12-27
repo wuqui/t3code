@@ -4754,6 +4754,8 @@
   "7f885e0e9626b3d2": "没有报告限额。",
   "0c6e1cc420310b66": [["source"], "：没有 Codex、Claude 或 Grok 账户。已跳过：", ["providers"], "。"],
   "ae26cde57e70ff51": [["source"], "：未报告任何账户。"],
+  "6c7bc5b560ffc15b": [["subject"], ": Out of date, as of ", ["time"], ". The latest read failed."],
+  "948535deb9802269": [["provider"], ": Instances named “", ["name"], "” are signed in to different accounts, so their limits stay separate."],
   "b8b564f4038a8c82": [["days"], " 天 ", ["hours"], " 小时"],
   "f721d8b0131c9d36": [["label"], " · 剩余 ", ["count"], " 个 · ", ["expires"], " 后过期"],
   "14ee7ef93475b6cf": [["label"], " · 剩余 ", ["count"], " 次"],

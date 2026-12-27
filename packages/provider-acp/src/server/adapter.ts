@@ -8565,7 +8565,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           );
           const approved = decision === "accept" || decision === "acceptForSession";
           yield* mcpSessions.answerApprovalRequests(threadId, message, approved);
-          yield* acknowledgeNativeResponse(generation, pending.transportRequestId);
+          yield* acknowledgeNativeResponse(generation);
           return approved
             ? ({ action: "accept", content: {} } as const)
             : ({ action: decision === "cancel" ? "cancel" : "decline" } as const);

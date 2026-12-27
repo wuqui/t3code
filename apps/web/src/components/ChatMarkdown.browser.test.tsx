@@ -162,13 +162,6 @@ vi.mock(import("../state/entities"), async (original) => {
   const actual = await original();
   return {
     ...actual,
-    useThreadShell: ((ref: { threadId: string } | null) => {
-      const shell = actual.useThreadShell(ref as never);
-      const fixture = ref === null ? undefined : threadProjects.get(ref.threadId);
-      return fixture && ref
-        ? { projectId: ref.threadId, title: fixture.title, lineage: {} }
-        : shell;
-    }) as never,
     useProject: ((ref: { projectId: string } | null) => {
       const project = actual.useProject(ref as never);
       const icon = ref === null ? undefined : threadProjects.get(ref.projectId)?.icon;
@@ -178,6 +171,28 @@ vi.mock(import("../state/entities"), async (original) => {
       const worktreePath = threadWorktrees.get(ref.threadId);
       return worktreePath === undefined ? actual.readThreadShell(ref as never) : { worktreePath };
     }) as never,
+  };
+});
+vi.mock(import("../state/threads"), async (original) => {
+  const actual = await original();
+  const { Atom } = await import("effect/reactivity");
+  const fixtureShellAtom = Atom.family((threadId: string) =>
+    Atom.make(() => ({
+      projectId: threadId,
+      title: threadProjects.get(threadId)?.title,
+      lineage: {},
+    })),
+  );
+  const { quietThreadShellAtom } = actual.environmentThreadShells;
+  return {
+    ...actual,
+    environmentThreadShells: {
+      ...actual.environmentThreadShells,
+      quietThreadShellAtom: ((ref: { threadId: string }) =>
+        threadProjects.has(ref.threadId)
+          ? fixtureShellAtom(ref.threadId)
+          : quietThreadShellAtom(ref as never)) as never,
+    },
   };
 });
 vi.mock(import("../remoteOpen"), async (original) => ({

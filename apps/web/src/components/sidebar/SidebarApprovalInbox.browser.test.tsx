@@ -13,7 +13,10 @@ const state = vi.hoisted(() => ({
 // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- fork-only test; replaces the live stores this component reads
 vi.mock("../../hooks/useThreadRouteTarget", () => ({ useThreadRouteRef: () => null }));
 // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- fork-only test; replaces the live stores this component reads
-vi.mock("../../state/session", () => ({ useEnvironmentScope: () => true }));
+vi.mock(import("../../state/session"), async (original) => ({
+  ...(await original()),
+  useEnvironmentScope: (() => true) as never,
+}));
 // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- fork-only test; replaces the live stores this component reads
 vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => state.respond }));
 // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- fork-only test; replaces the live stores this component reads

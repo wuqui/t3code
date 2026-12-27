@@ -231,6 +231,7 @@ it("offers the most recently active threads for an empty query only when asked",
     excludeThreadId: null,
     query: "",
     now: Date.parse("2026-10-21T00:00:00.000Z"),
+    threadOpens: makeThreadOpenLedger(),
   };
   expect(matchComposerThreadItems(base)).toEqual([]);
   expect(

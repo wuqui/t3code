@@ -4427,6 +4427,187 @@ describe("AcpAdapter", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
+  const awaitApprovalCard = Effect.fn("awaitApprovalCard")(function* (
+    acp: Effect.Success<ReturnType<typeof openAcpHarness>>,
+  ) {
+    const { turnItem } = yield* acp.harness.awaitEventOf(
+      "turn_item.updated",
+      (e) => e.turnItem.type === "approval_request",
+    );
+    if (turnItem.type !== "approval_request") return assert.fail("Expected an approval card");
+    return turnItem;
+  });
+
+  it.effect("shows the flavor's description of a permission request on its card", () =>
+    Effect.gen(function* () {
+      const acp = yield* openAcpHarness({
+        runtimeMode: "approval-required",
+        flavor: {
+          describeApproval: (request) =>
+            request.toolCall.title === "Run mcp_mail_draft?"
+              ? { prompt: "mail/draft", appName: "mail", reason: '{"to":"a@b.c"}' }
+              : undefined,
+        },
+        runtime: {
+          onPrompt: Effect.fn("describedApproval.onPrompt")(function* (_p, _o, ctrl) {
+            yield* ctrl.requestPermission({
+              sessionId: SESSION_ID,
+              toolCall: { toolCallId: "draft-1", title: "Run mcp_mail_draft?", kind: "execute" },
+              options: [{ optionId: "allow-once", name: "Allow", kind: "allow_once" }],
+            });
+            return END_TURN;
+          }),
+        },
+      });
+      const t1 = yield* acp.thread.startTurn("go");
+      const card = yield* awaitApprovalCard(acp);
+      assert.strictEqual(card.requestKind, "permission");
+      assert.strictEqual(card.prompt, "mail/draft");
+      assert.strictEqual(card.appName, "mail");
+      assert.strictEqual(card.reason, '{"to":"a@b.c"}');
+      yield* t1.respond({ requestId: card.requestId, decision: "accept" });
+      assert.equal((yield* t1.awaitTerminal()).status, "completed");
+    }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("passes the tracked tool call and custom requestKind through describeApproval", () =>
+    Effect.gen(function* () {
+      const acp = yield* openAcpHarness({
+        runtimeMode: "approval-required",
+        flavor: {
+          describeApproval: (_request, tracked) =>
+            tracked?.command ? { requestKind: "command", prompt: tracked.command } : undefined,
+        },
+        runtime: {
+          onPrompt: Effect.fn("trackedApproval.onPrompt")(function* (_p, _o, ctrl) {
+            yield* ctrl.emitSessionUpdate({
+              sessionUpdate: "tool_call",
+              toolCallId: "cmd-1",
+              title: "Ran command",
+              kind: "execute",
+              status: "pending",
+              rawInput: { command: "git status --short" },
+            });
+            yield* ctrl.requestPermission({
+              sessionId: SESSION_ID,
+              toolCall: {
+                toolCallId: "cmd-1",
+                title: "Ran command",
+                kind: "execute",
+                rawInput: {},
+              },
+              options: [{ optionId: "allow-once", name: "Allow", kind: "allow_once" }],
+            });
+            return END_TURN;
+          }),
+        },
+      });
+      const t1 = yield* acp.thread.startTurn("go");
+      const card = yield* awaitApprovalCard(acp);
+      assert.strictEqual(card.requestKind, "command");
+      assert.strictEqual(card.prompt, "git status --short");
+      yield* t1.respond({ requestId: card.requestId, decision: "accept" });
+      assert.equal((yield* t1.awaitTerminal()).status, "completed");
+    }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("remembers Allow for this session by the flavor's key until the session ends", () =>
+    Effect.gen(function* () {
+      const acp = yield* openAcpHarness({
+        runtimeMode: "approval-required",
+        flavor: {
+          approvalOptions: () => [
+            { decision: "accept", label: "Allow once" },
+            { decision: "acceptForSession", label: "Allow for this session" },
+            { decision: "cancel", label: "Cancel" },
+          ],
+          sessionApprovalKey: (request) =>
+            request.toolCall.title === "Ask every time"
+              ? undefined
+              : `tool(${request.toolCall.title})`,
+        },
+        runtime: { onPrompt: () => Effect.never },
+      });
+      const t1 = yield* acp.thread.startTurn("go");
+      const ask = (toolCallId: string, title: string) =>
+        acp.controller().requestPermission({
+          sessionId: SESSION_ID,
+          toolCall: { toolCallId, title, kind: "other" },
+          options: [
+            { optionId: "allow-once", name: "Allow", kind: "allow_once" },
+            { optionId: "reject-once", name: "Reject", kind: "reject_once" },
+          ],
+        });
+      const allowed = { outcome: "selected", optionId: "allow-once" } as const;
+
+      const first = yield* ask("click-1", "Click").pipe(Effect.forkScoped);
+      const pending = yield* t1.awaitRequest();
+      yield* t1.respond({ requestId: pending.id, decision: "acceptForSession" });
+      assert.deepEqual((yield* Fiber.join(first)).outcome, allowed);
+
+      // Nobody answers this one: the remembered key does.
+      assert.deepEqual((yield* ask("click-2", "Click")).outcome, allowed);
+
+      const unkeyed = yield* ask("ask-1", "Ask every time").pipe(Effect.forkScoped);
+      const { runtimeRequest } = yield* acp.harness.awaitEventOf(
+        "runtime_request.updated",
+        (e) => e.runtimeRequest.status === "pending" && e.runtimeRequest.id !== pending.id,
+      );
+      assert.isUndefined(unkeyed.pollUnsafe());
+      yield* t1.respond({ requestId: runtimeRequest.id, decision: "accept" });
+      assert.deepEqual((yield* Fiber.join(unkeyed)).outcome, allowed);
+      yield* t1.interrupt();
+      assert.equal((yield* t1.awaitTerminal()).status, "interrupted");
+    }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect.each(["accept", "decline"] as const)(
+    "shows T3 Code's own request as a card and passes on the person's %s",
+    (decision) =>
+      Effect.gen(function* () {
+        const sessions = yield* McpProviderSessions.McpProviderSessions;
+        const message = 'Allow t3_project_create on qmb, this one time?\n\n{ "name": "qpm" }';
+        let response: EffectAcpSchema.CreateElicitationResponse | undefined;
+        const acp = yield* openAcpHarness({
+          runtimeMode: "approval-required",
+          flavor: { showsT3ApprovalRequests: true },
+          runtime: {
+            onPrompt: Effect.fn("ownApproval.onPrompt")(function* (_p, _o, ctrl) {
+              response = yield* ctrl.requestElicitation({
+                sessionId: SESSION_ID,
+                message,
+                mode: "form",
+                requestedSchema: { type: "object", properties: {} },
+              });
+              return END_TURN;
+            }),
+          },
+        });
+        assert.isTrue(yield* sessions.areApprovalRequestsShown(acp.instanceId));
+        const recorded = yield* sessions.recordApprovalRequest(acp.threadId, {
+          message,
+          state: "state",
+        });
+        const t1 = yield* acp.thread.startTurn("go");
+        const card = yield* awaitApprovalCard(acp);
+        assert.strictEqual(card.requestKind, "mcp-elicitation");
+        assert.strictEqual(card.prompt, message);
+        // One call is approved, so nothing offers to remember the answer.
+        assert.deepStrictEqual(
+          card.options?.map((option) => option.decision),
+          ["decline", "accept"],
+        );
+        yield* t1.respond({ requestId: card.requestId, decision });
+        yield* t1.awaitTerminal();
+        assert.deepStrictEqual(
+          response,
+          decision === "accept" ? { action: "accept", content: {} } : { action: "decline" },
+        );
+        const answered = yield* sessions.takeApprovalRequest(acp.threadId, recorded);
+        assert.strictEqual(answered?.approved, decision === "accept");
+      }).pipe(Effect.provide(layerTest)),
+  );
+
   it.effect(
     "wires form elicitations across accept, cancel, decline, and full-access MCP auto-approve",
     () =>

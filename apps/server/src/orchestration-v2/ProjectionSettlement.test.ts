@@ -891,7 +891,10 @@ it.effect("sql: a move or feedback card left for the user keeps a delegated thre
               rows.some(
                 (row) =>
                   row.id === threadId &&
-                  isAutoSettlementCandidate(row, DateTime.toEpochMillis(now)),
+                  ThreadSettlementService.isAutoSettlementCandidate(
+                    row,
+                    DateTime.toEpochMillis(now),
+                  ),
               ),
             ),
           );

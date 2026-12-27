@@ -4965,6 +4965,8 @@
   "7f885e0e9626b3d2": "보고된 한도가 없습니다.",
   "0c6e1cc420310b66": [["source"], ": Codex, Claude, Grok 계정이 없습니다. 건너뜀: ", ["providers"], "."],
   "ae26cde57e70ff51": [["source"], ": 보고된 계정이 없습니다."],
+  "6c7bc5b560ffc15b": [["subject"], ": Out of date, as of ", ["time"], ". The latest read failed."],
+  "948535deb9802269": [["provider"], ": Instances named “", ["name"], "” are signed in to different accounts, so their limits stay separate."],
   "b8b564f4038a8c82": [["days"], "일 ", ["hours"], "시간"],
   "f721d8b0131c9d36": [["label"], " · ", ["count"], "개 남음 · ", ["expires"], " 후 만료"],
   "14ee7ef93475b6cf": [["label"], " · ", ["count"], "개 남음"],
